@@ -15,6 +15,15 @@ const USER_ADDRESSES = ENV.USER_ADDRESSES;
 const TOO_OLD_TIMESTAMP = ENV.TOO_OLD_TIMESTAMP;
 const FETCH_INTERVAL = ENV.FETCH_INTERVAL;
 
+export const getTradeActivityCutoffTimestampSec = (currentTimeMs: number = Date.now()): number => {
+    return Math.floor(currentTimeMs / 1000) - TOO_OLD_TIMESTAMP * 3600;
+};
+
+export const isTradeActivityTooOld = (activityTimestampSec: number, currentTimeMs: number = Date.now()): boolean => {
+    const cutoffTimestampSec = getTradeActivityCutoffTimestampSec(currentTimeMs);
+    return activityTimestampSec < cutoffTimestampSec;
+};
+
 if (!USER_ADDRESSES || USER_ADDRESSES.length === 0) {
     throw new Error('USER_ADDRESSES is not defined or empty');
 }
@@ -174,8 +183,8 @@ const fetchTradeData = async () => {
             // Process each activity with error handling
             for (const activity of activities) {
                 try {
-                    // Skip if too old
-                    if (activity.timestamp < TOO_OLD_TIMESTAMP) {
+                    // Skip activities older than configured hourly cutoff
+                    if (isTradeActivityTooOld(activity.timestamp)) {
                         continue;
                     }
 
