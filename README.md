@@ -155,6 +155,7 @@ npm run close-resolved
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FETCH_INTERVAL` | 30 | Seconds between API checks |
+| `TOO_OLD_TIMESTAMP` | 24 | Ignore trades older than this many hours from current time (`now - hours * 3600`) |
 | `TRADE_AGGREGATION_ENABLED` | true | Enable trade aggregation |
 | `TRADE_AGGREGATION_WINDOW_SECONDS` | 300 | Aggregation time window |
 | `LOG_LEVEL` | INFO | Logging verbosity |
