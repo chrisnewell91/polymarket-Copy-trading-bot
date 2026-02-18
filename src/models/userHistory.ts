@@ -57,6 +57,7 @@ const activitySchema = new Schema({
     size: { type: Number, required: false },
     usdcSize: { type: Number, required: false },
     transactionHash: { type: String, required: false },
+    dedupeKey: { type: String, required: false },
     price: { type: Number, required: false },
     asset: { type: String, required: false },
     side: { type: String, required: false },
@@ -75,6 +76,16 @@ const activitySchema = new Schema({
     botExcutedTime: { type: Number, required: false },
     myBoughtSize: { type: Number, required: false }, // Tracks actual tokens we bought
 });
+
+activitySchema.index(
+    { dedupeKey: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            dedupeKey: { $type: 'string' },
+        },
+    }
+);
 
 /**
  * Get the Mongoose model for user positions for a specific wallet.
