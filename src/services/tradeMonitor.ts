@@ -131,8 +131,7 @@ export const persistTradeActivity = async (
         throw error;
     }
 
-    return { status: 'inserted', dedupeKey } as const;
-};
+    return { status: 'inserted', dedupeKey } as const };
 
 if (!USER_ADDRESSES || USER_ADDRESSES.length === 0) {
     throw new Error('USER_ADDRESSES is not defined or empty');
@@ -164,7 +163,7 @@ const init = async () => {
         } catch (error) {
             ErrorHandler.handle(
                 error,
-                `Database initialization for ${address.slice(0, 6)}...${address.slice(-4)}`
+                 `Database initialization for ${address.slice(0, 6)}...${address.slice(-4)}`
             );
             counts.push(0);
         }
@@ -303,8 +302,8 @@ const fetchTradeData = async () => {
             // Process each activity with error handling
             for (const activity of activities) {
                 try {
-                    // Skip if too old
-                    if (activity.timestamp < TOO_OLD_TIMESTAMP) {
+                    // Skip activities older than configured hourly cutoff
+                    if (isTradeActivityTooOld(activity.timestamp)) {
                         continue;
                     }
 
