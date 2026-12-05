@@ -104,14 +104,17 @@ export function calculateOrderSize(
             reasoning = `Fixed amount: $${baseAmount.toFixed(2)}`;
             break;
 
-        case CopyStrategy.ADAPTIVE:
+        case CopyStrategy.ADAPTIVE: {
             const adaptivePercent = calculateAdaptivePercent(config, traderOrderSize);
             baseAmount = traderOrderSize * (adaptivePercent / 100);
             reasoning = `Adaptive ${adaptivePercent.toFixed(1)}% of trader's $${traderOrderSize.toFixed(2)} = $${baseAmount.toFixed(2)}`;
             break;
+        }
 
-        default:
-            throw new Error(`Unknown strategy: ${config.strategy}`);
+        default: {
+            const unknownStrategy: never = config.strategy;
+            throw new Error(`Unknown strategy: ${String(unknownStrategy)}`);
+        }
     }
 
     // Step 1.5: Apply tiered or single multiplier based on trader's order size
@@ -129,7 +132,7 @@ export function calculateOrderSize(
     if (finalAmount > config.maxOrderSizeUSD) {
         finalAmount = config.maxOrderSizeUSD;
         cappedByMax = true;
-        reasoning += ` → Capped at max $${config.maxOrderSizeUSD}`;
+        reasoning += ` → Capped at max $${config.maxOrderSizeUSD.toFixed(2)}`;
     }
 
     // Step 3: Apply maximum position size limit (if configured)
@@ -158,7 +161,7 @@ export function calculateOrderSize(
     // Step 5: Check minimum order size
     if (finalAmount < config.minOrderSizeUSD) {
         belowMinimum = true;
-        reasoning += ` → Below minimum $${config.minOrderSizeUSD}`;
+        reasoning += ` → Below minimum $${config.minOrderSizeUSD.toFixed(2)}`;
         finalAmount = 0; // Don't execute
     }
 
@@ -188,13 +191,12 @@ function calculateAdaptivePercent(config: CopyStrategyConfig, traderOrderSize: n
     const threshold = config.adaptiveThreshold ?? 500;
 
     if (traderOrderSize >= threshold) {
-        // Large order: scale down to minPercent
-        // At threshold = minPercent, at 10x threshold = minPercent
+        // Large order: scale from copySize at the threshold down to minPercent at 2x threshold.
+        // factor is 0 at the threshold and 1 at twice the threshold (then stays at minPercent).
         const factor = Math.min(1, traderOrderSize / threshold - 1);
         return lerp(config.copySize, minPercent, factor);
     } else {
-        // Small order: scale up to maxPercent
-        // At $0 = maxPercent, at threshold = copySize
+        // Small order: scale from maxPercent at $0 down to copySize at the threshold.
         const factor = traderOrderSize / threshold;
         return lerp(maxPercent, config.copySize, factor);
     }
@@ -358,7 +360,8 @@ export function parseTieredMultipliers(tiersStr: string): MultiplierTier[] {
     // Sort tiers by min value
     tiers.sort((a, b) => a.min - b.min);
 
-    // Validate no overlaps and no gaps
+    // An open-ended tier must be last after sorting. Tiers may have gaps;
+    // sizes that match no tier use the last tier's multiplier. Overlaps are rejected.
     for (let i = 0; i < tiers.length - 1; i++) {
         const current = tiers[i];
         const next = tiers[i + 1];

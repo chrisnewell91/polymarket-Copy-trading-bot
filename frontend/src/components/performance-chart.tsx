@@ -10,20 +10,27 @@ export function PerformanceChart() {
   const [timeRange, setTimeRange] = useState<TimeRange>('7d');
   const { data: performanceData = [], isLoading } = usePerformanceData(timeRange);
 
-  const chartData = useMemo(() => {
-    let cumulativePnL = 0;
-    return performanceData.map((item) => {
-      cumulativePnL += item.pnl;
-      return {
-        time: new Date(item.timestamp).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
-        pnl: cumulativePnL,
-        volume: item.volume,
-      };
-    });
-  }, [performanceData]);
+  const chartData = useMemo(
+    () =>
+      performanceData.reduce<Array<{ time: string; pnl: number; volume: number }>>(
+        (points, item) => {
+          const pnl = (points.length > 0 ? points[points.length - 1].pnl : 0) + item.pnl;
+          return [
+            ...points,
+            {
+              time: new Date(item.timestamp).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+              }),
+              pnl,
+              volume: item.volume,
+            },
+          ];
+        },
+        []
+      ),
+    [performanceData]
+  );
 
   const chartConfig = {
     pnl: {

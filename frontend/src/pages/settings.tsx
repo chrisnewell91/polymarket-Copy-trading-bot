@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -7,25 +7,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useBotConfig, useUpdateBotConfig } from '@/lib/api';
-import type { CopyStrategy } from '@/lib/types';
+import type { BotConfig, CopyStrategy } from '@/lib/types';
 
 export function Settings() {
   const { data: config, isLoading } = useBotConfig();
   const updateConfig = useUpdateBotConfig();
-
-  const [strategy, setStrategy] = useState<CopyStrategy>('PERCENTAGE');
-  const [copySize, setCopySize] = useState('10');
-  const [maxOrderSize, setMaxOrderSize] = useState('100');
-  const [minOrderSize, setMinOrderSize] = useState('1');
-
-  useEffect(() => {
-    if (config) {
-      setStrategy(config.strategy);
-      setCopySize(String(config.copySize));
-      setMaxOrderSize(String(config.maxOrderSize));
-      setMinOrderSize(String(config.minOrderSize));
-    }
-  }, [config]);
 
   if (isLoading || !config) {
     return (
@@ -35,8 +21,34 @@ export function Settings() {
     );
   }
 
+  const formKey = `${config.strategy}:${config.copySize}:${config.maxOrderSize}:${config.minOrderSize}`;
+
+  return (
+    <SettingsForm
+      key={formKey}
+      config={config}
+      isPending={updateConfig.isPending}
+      onSave={(next) => updateConfig.mutate(next)}
+    />
+  );
+}
+
+function SettingsForm({
+  config,
+  isPending,
+  onSave,
+}: {
+  config: BotConfig;
+  isPending: boolean;
+  onSave: (next: Partial<BotConfig>) => void;
+}) {
+  const [strategy, setStrategy] = useState<CopyStrategy>(config.strategy);
+  const [copySize, setCopySize] = useState(String(config.copySize));
+  const [maxOrderSize, setMaxOrderSize] = useState(String(config.maxOrderSize));
+  const [minOrderSize, setMinOrderSize] = useState(String(config.minOrderSize));
+
   function handleSave() {
-    updateConfig.mutate({
+    onSave({
       strategy,
       copySize: Number(copySize),
       maxOrderSize: Number(maxOrderSize),
@@ -116,9 +128,9 @@ export function Settings() {
       </Card>
 
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={updateConfig.isPending}>
+        <Button onClick={handleSave} disabled={isPending}>
           <Save className="h-4 w-4" />
-          {updateConfig.isPending ? 'Saving...' : 'Save Settings'}
+          {isPending ? 'Saving...' : 'Save Settings'}
         </Button>
       </div>
     </div>

@@ -3,6 +3,16 @@ import getMyBalance from '../../utils/getMyBalance';
 import { CircuitBreakerRegistry } from '../../utils/circuitBreaker';
 import { ApiError } from '../../errors';
 
+jest.mock('../../utils/logger', () => ({
+    __esModule: true,
+    default: {
+        info: jest.fn(),
+        warning: jest.fn(),
+        error: jest.fn(),
+        critical: jest.fn(),
+    },
+}));
+
 // Mock ethers
 jest.mock('ethers');
 const mockedEthers = jest.mocked(ethers);

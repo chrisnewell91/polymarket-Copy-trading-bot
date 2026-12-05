@@ -153,10 +153,19 @@ const getAggregationBufferSize = (): number => {
     return tradeAggregationBuffer.size;
 };
 
+/**
+ * Drops every in-memory aggregation. Used to isolate tests.
+ * Does not mark trades processed and does not submit orders.
+ */
+const clearAggregationBuffer = (): void => {
+    tradeAggregationBuffer.clear();
+};
+
 export {
     TradeWithUser,
     AggregatedTrade,
     addToAggregationBuffer,
     getReadyAggregatedTrades,
     getAggregationBufferSize,
+    clearAggregationBuffer,
 };

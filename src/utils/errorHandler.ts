@@ -205,8 +205,9 @@ export class ErrorHandler {
 
             case 'shutdown':
                 Logger.critical(`🚨 Critical error ${error.code} in ${context} - initiating shutdown`, meta);
-                // In a real application, this might trigger graceful shutdown
-                process.exit(1);
+                // In a real application, this might trigger graceful shutdown.
+                // Return the never-typed exit so this case does not fall through.
+                return process.exit(1);
 
             case 'skip':
             default:
