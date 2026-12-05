@@ -7,6 +7,19 @@ import chalk from 'chalk';
 import * as winston from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import * as path from 'path';
+import { WINSTON_LEVELS } from './winstonLevels';
+
+/**
+ * warning(), error(), and critical() already print one console line.
+ * Winston's console transport uses the same threshold as the file, so once
+ * severe levels sort below info it would print them a second time.
+ */
+const skipLevelsPrintedByHelpers = winston.format((info) => {
+    if (info.level === 'warn' || info.level === 'error' || info.level === 'critical') {
+        return false;
+    }
+    return info;
+});
 
 /**
  * Enum for log levels.
@@ -37,6 +50,7 @@ class Logger {
 
         // Custom format for console with colors
         const consoleFormat = winston.format.combine(
+            skipLevelsPrintedByHelpers(),
             winston.format.colorize({ all: true }),
             winston.format.timestamp(),
             winston.format.printf(({ timestamp, level, message, ...meta }) => {
@@ -53,13 +67,7 @@ class Logger {
 
         this.logger = winston.createLogger({
             level: LogLevel[this.minLevel].toLowerCase(),
-            levels: {
-                debug: LogLevel.DEBUG,
-                info: LogLevel.INFO,
-                warn: LogLevel.WARN,
-                error: LogLevel.ERROR,
-                critical: LogLevel.CRITICAL
-            },
+            levels: WINSTON_LEVELS,
             transports: [
                 // Console transport with colors
                 new winston.transports.Console({
