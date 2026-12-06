@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -7,27 +7,13 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useBotConfig, useUpdateBotConfig } from '@/lib/api';
-import type { CopyStrategy } from '@/lib/types';
+import type { BotConfig, CopyStrategy } from '@/lib/types';
 
 export function Settings() {
-  const { data: config, isLoading } = useBotConfig();
+  const { data: config, isLoading, isError, refetch } = useBotConfig();
   const updateConfig = useUpdateBotConfig();
 
-  const [strategy, setStrategy] = useState<CopyStrategy>('PERCENTAGE');
-  const [copySize, setCopySize] = useState('10');
-  const [maxOrderSize, setMaxOrderSize] = useState('100');
-  const [minOrderSize, setMinOrderSize] = useState('1');
-
-  useEffect(() => {
-    if (config) {
-      setStrategy(config.strategy);
-      setCopySize(String(config.copySize));
-      setMaxOrderSize(String(config.maxOrderSize));
-      setMinOrderSize(String(config.minOrderSize));
-    }
-  }, [config]);
-
-  if (isLoading || !config) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
         <p className="text-muted-foreground">Loading settings...</p>
@@ -35,12 +21,68 @@ export function Settings() {
     );
   }
 
+  if (isError || !config) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-3">
+        <p className="text-muted-foreground">Could not load settings.</p>
+        <Button variant="outline" onClick={() => refetch()}>Retry</Button>
+      </div>
+    );
+  }
+
+  const formKey = `${config.strategy}:${config.copySize}:${config.maxOrderSize}:${config.minOrderSize}`;
+
+  return (
+    <SettingsForm
+      key={formKey}
+      config={config}
+      isPending={updateConfig.isPending}
+      onSave={(next) => updateConfig.mutate(next)}
+    />
+  );
+}
+
+function SettingsForm({
+  config,
+  isPending,
+  onSave,
+}: {
+  config: BotConfig;
+  isPending: boolean;
+  onSave: (next: Partial<BotConfig>) => void;
+}) {
+  const [strategy, setStrategy] = useState<CopyStrategy>(config.strategy);
+  const [copySize, setCopySize] = useState(String(config.copySize));
+  const [maxOrderSize, setMaxOrderSize] = useState(String(config.maxOrderSize));
+  const [minOrderSize, setMinOrderSize] = useState(String(config.minOrderSize));
+  const [formError, setFormError] = useState<string | null>(null);
+
   function handleSave() {
-    updateConfig.mutate({
+    const copySizeNum = Number(copySize);
+    const maxOrderNum = Number(maxOrderSize);
+    const minOrderNum = Number(minOrderSize);
+    if (!Number.isFinite(copySizeNum) || copySizeNum < 0) {
+      setFormError('Copy size must be a number zero or greater.');
+      return;
+    }
+    if (!Number.isFinite(maxOrderNum) || maxOrderNum <= 0) {
+      setFormError('Max order size must be a positive number.');
+      return;
+    }
+    if (!Number.isFinite(minOrderNum) || minOrderNum <= 0) {
+      setFormError('Min order size must be a positive number.');
+      return;
+    }
+    if (minOrderNum > maxOrderNum) {
+      setFormError('Min order size cannot be greater than max order size.');
+      return;
+    }
+    setFormError(null);
+    onSave({
       strategy,
-      copySize: Number(copySize),
-      maxOrderSize: Number(maxOrderSize),
-      minOrderSize: Number(minOrderSize),
+      copySize: copySizeNum,
+      maxOrderSize: maxOrderNum,
+      minOrderSize: minOrderNum,
     });
   }
 
@@ -115,10 +157,12 @@ export function Settings() {
         </CardContent>
       </Card>
 
+      {formError && <p className="text-sm text-destructive">{formError}</p>}
+
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={updateConfig.isPending}>
+        <Button onClick={handleSave} disabled={isPending}>
           <Save className="h-4 w-4" />
-          {updateConfig.isPending ? 'Saving...' : 'Save Settings'}
+          {isPending ? 'Saving...' : 'Save Settings'}
         </Button>
       </div>
     </div>

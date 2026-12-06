@@ -189,7 +189,7 @@ const checkProxyWallet = async () => {
             console.log(
                 `      Proxy: ${proxyCode === '0x' ? '❌ Regular wallet (error!)' : '✅ Smart contract (correct)'}\n`
             );
-        } catch (error) {
+        } catch {
             console.log('   ⚠️  Failed to check address types via RPC\n');
         }
 

@@ -45,7 +45,7 @@ export interface ActivityEvent {
   type: ActivityType;
   message: string;
   timestamp: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 export interface PerformanceData {

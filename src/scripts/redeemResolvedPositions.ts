@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
 import fetchData from '../utils/fetchData';
+import { errorMessage as describeError } from '../utils/unknownError';
 
 const PROXY_WALLET = ENV.PROXY_WALLET;
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
@@ -99,25 +100,11 @@ const redeemPosition = async (
             console.log(`   ❌ Transaction failed`);
             return { success: false, error: 'Transaction reverted' };
         }
-    } catch (error: any) {
-        const errorMessage = error.message || String(error);
+    } catch (error: unknown) {
+        const errorMessage = describeError(error);
         console.log(`   ❌ Redemption failed: ${errorMessage}`);
         return { success: false, error: errorMessage };
     }
-};
-
-const logPositionHeader = (position: Position, index: number, total: number) => {
-    const status = position.curPrice >= RESOLVED_HIGH ? '🎉 WIN' : '❌ LOSS';
-    console.log(
-        `\n${index + 1}/${total} ▶ ${status} | ${position.title || position.slug || position.asset}`
-    );
-    if (position.outcome) {
-        console.log(`   Outcome: ${position.outcome}`);
-    }
-    console.log(`   Size: ${position.size.toFixed(2)} tokens`);
-    console.log(`   Current price: $${position.curPrice.toFixed(4)}`);
-    console.log(`   Expected value: $${position.currentValue.toFixed(2)}`);
-    console.log(`   Redeemable: ${position.redeemable ? 'YES' : 'NO'}`);
 };
 
 const main = async () => {
@@ -204,7 +191,7 @@ const main = async () => {
         console.log(`Total expected value: $${totalPositionValue.toFixed(2)}`);
 
         // Show all positions for this condition
-        positions.forEach((pos, idx) => {
+        positions.forEach((pos) => {
             const status = pos.curPrice >= RESOLVED_HIGH ? '🎉' : '❌';
             console.log(
                 `   ${status} ${pos.title || pos.slug} | ${pos.outcome} | ${pos.size.toFixed(2)} tokens | $${pos.currentValue.toFixed(2)}`

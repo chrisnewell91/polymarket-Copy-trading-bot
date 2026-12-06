@@ -2,7 +2,7 @@ import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
 import moment from 'moment';
-import { ENV } from '../config/env';
+import type { BookLevel, RawActivity, TradeLeg } from '../types/external';
 
 // Simple colors without chalk (to avoid ESM issues)
 const colors = {
@@ -57,7 +57,7 @@ interface SimulatedPosition {
     currentValue: number;
     pnl: number;
     closed: boolean;
-    trades: any[];
+    trades: TradeLeg[];
 }
 
 interface TraderAnalysis {
@@ -100,7 +100,6 @@ const HISTORY_DAYS = parseInt(process.env.SIM_HISTORY_DAYS || '30');
 const MULTIPLIER = parseFloat(process.env.TRADE_MULTIPLIER || '1.0');
 const MIN_ORDER_SIZE = parseFloat(process.env.SIM_MIN_ORDER_USD || '1.0');
 const MAX_TRADES_LIMIT = parseInt(process.env.SIM_MAX_TRADES || '2000');
-const RANDOM_TRADERS_LIMIT = parseInt(process.env.RANDOM_TRADERS_LIMIT || '30');
 const MIN_TRADER_TRADES = parseInt(process.env.MIN_TRADER_TRADES || '50');
 const MAX_ANALYZE_TRADERS = parseInt(process.env.MAX_ANALYZE_TRADERS || '50');
 
@@ -144,7 +143,7 @@ async function validateAddressesBatch(addresses: string[]): Promise<string[]> {
                 if (response.data && response.data.length > 0) {
                     return address;
                 }
-            } catch (e) {
+            } catch {
                 // Address not active
             }
             return null;
@@ -163,12 +162,15 @@ async function validateAddressesBatch(addresses: string[]): Promise<string[]> {
 }
 
 // Helper function to extract traders from order books in parallel
-async function extractTradersFromMarkets(markets: any[]): Promise<string[]> {
+async function extractTradersFromMarkets(
+    markets: Array<{ tokens?: Array<{ token_id?: string; tokenId?: string }> }>
+): Promise<string[]> {
     console.log(c.cyan(`  📊 Scanning ${markets.length} markets for traders...`));
     const traders = new Set<string>();
 
     // Process markets in parallel batches
-    const marketChunks: any[][] = [];
+    const marketChunks: Array<Array<{ tokens?: Array<{ token_id?: string; tokenId?: string }> }>> =
+        [];
     for (let i = 0; i < markets.length; i += 10) {
         marketChunks.push(markets.slice(i, i + 10));
     }
@@ -199,23 +201,23 @@ async function extractTradersFromMarkets(markets: any[]): Promise<string[]> {
                                 const { bids, asks } = ordersResponse.data;
 
                                 if (bids && Array.isArray(bids)) {
-                                    bids.forEach((bid: any) => {
+                                    bids.forEach((bid: BookLevel & { owner?: string }) => {
                                         if (bid.owner) foundTraders.push(bid.owner.toLowerCase());
                                     });
                                 }
 
                                 if (asks && Array.isArray(asks)) {
-                                    asks.forEach((ask: any) => {
+                                    asks.forEach((ask: BookLevel & { owner?: string }) => {
                                         if (ask.owner) foundTraders.push(ask.owner.toLowerCase());
                                     });
                                 }
                             }
-                        } catch (e) {
+                        } catch {
                             // Continue
                         }
                     }
                 }
-            } catch (e) {
+            } catch {
                 // Continue
             }
 
@@ -251,15 +253,16 @@ async function expandNetworkFromTrader(
         // Extract unique market IDs and try to find other traders in those markets
         const marketIds = new Set<string>();
         if (response.data && Array.isArray(response.data)) {
-            response.data.forEach((trade: any) => {
-                if (trade.market || trade.slug) {
-                    marketIds.add(trade.market || trade.slug);
+            response.data.forEach((trade: RawActivity) => {
+                const marketId = trade.market || trade.slug;
+                if (marketId) {
+                    marketIds.add(marketId);
                 }
             });
         }
 
         return Array.from(marketIds);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -276,7 +279,7 @@ async function discoverTradersFromRandomActivities(): Promise<Set<string>> {
         // STEP 1: Massive market scan
         console.log(c.bold('📡 STEP 1: Scanning active markets...\n'));
 
-        let allMarkets: any[] = [];
+        let allMarkets: Array<{ tokens?: Array<{ token_id?: string; tokenId?: string }> }> = [];
         try {
             const marketResponse = await axios.get(
                 `https://gamma-api.polymarket.com/markets?limit=${MAX_MARKETS_TO_SCAN}&closed=false`,
@@ -293,7 +296,7 @@ async function discoverTradersFromRandomActivities(): Promise<Set<string>> {
                 allMarkets = marketResponse.data;
                 console.log(c.green(`  ✅ Found ${allMarkets.length} active markets\n`));
             }
-        } catch (e) {
+        } catch {
             console.log(c.yellow('  ⚠️  Could not fetch markets, using seed traders instead\n'));
         }
 
@@ -354,10 +357,7 @@ async function discoverTradersFromRandomActivities(): Promise<Set<string>> {
 
             for (const chunk of expandChunks) {
                 const promises = chunk.map((trader) => expandNetworkFromTrader(trader, 300));
-                const results = await Promise.all(promises);
-
-                // Process all markets found
-                const allNewMarkets = results.flat();
+                await Promise.all(promises);
 
                 // For each market, try to get recent traders (this is indirect discovery)
                 // We'll add the traders we expanded from as they're confirmed active
@@ -438,7 +438,7 @@ async function fetchTraderActivityBatch(
             }
         );
 
-        const trades: Trade[] = response.data.map((item: any) => ({
+        const trades: Trade[] = response.data.map((item: RawActivity) => ({
             id: item.id,
             timestamp: item.timestamp,
             market: item.slug || item.market,
@@ -451,7 +451,7 @@ async function fetchTraderActivityBatch(
         }));
 
         return trades.filter((t) => t.timestamp >= sinceTimestamp);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -520,7 +520,7 @@ async function fetchTraderPositions(traderAddress: string): Promise<Position[]> 
             }
         );
         return response.data;
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -573,7 +573,6 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
         let yourCapital = STARTING_CAPITAL;
         let totalInvested = 0;
         let copiedTrades = 0;
-        let skippedTrades = 0;
 
         const positions = new Map<string, SimulatedPosition>();
 
@@ -584,14 +583,12 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
             let orderSize = baseOrderSize * MULTIPLIER;
 
             if (orderSize < MIN_ORDER_SIZE) {
-                skippedTrades++;
                 continue;
             }
 
             if (orderSize > yourCapital * 0.95) {
                 orderSize = yourCapital * 0.95;
                 if (orderSize < MIN_ORDER_SIZE) {
-                    skippedTrades++;
                     continue;
                 }
             }
@@ -650,8 +647,6 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
                     }
 
                     copiedTrades++;
-                } else {
-                    skippedTrades++;
                 }
             }
         }
@@ -669,8 +664,8 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
                 if (traderPos && traderPos.size > 0) {
                     const currentPrice = traderPos.currentValue / traderPos.size;
                     const totalShares = simPos.trades
-                        .filter((t: any) => t.side === 'BUY')
-                        .reduce((sum: number, t: any) => sum + t.size, 0);
+                        .filter((t: TradeLeg) => t.side === 'BUY')
+                        .reduce((sum: number, t: TradeLeg) => sum + t.size, 0);
                     simPos.currentValue = totalShares * currentPrice;
                 }
 
@@ -678,11 +673,11 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
                 unrealizedPnl += simPos.pnl;
             } else {
                 const totalBought = simPos.trades
-                    .filter((t: any) => t.side === 'BUY')
-                    .reduce((sum: number, t: any) => sum + t.usdcSize, 0);
+                    .filter((t: TradeLeg) => t.side === 'BUY')
+                    .reduce((sum: number, t: TradeLeg) => sum + t.usdcSize, 0);
                 const totalSold = simPos.trades
-                    .filter((t: any) => t.side === 'SELL')
-                    .reduce((sum: number, t: any) => sum + t.usdcSize, 0);
+                    .filter((t: TradeLeg) => t.side === 'SELL')
+                    .reduce((sum: number, t: TradeLeg) => sum + t.usdcSize, 0);
                 simPos.pnl = totalSold - totalBought;
                 realizedPnl += simPos.pnl;
             }
@@ -760,7 +755,7 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
     }
 }
 
-function getStatusColor(status: string): any {
+function getStatusColor(status: string): (text: string) => string {
     switch (status) {
         case 'excellent':
             return c.greenBold;
@@ -844,7 +839,7 @@ function printResultsTable(results: TraderAnalysis[]) {
 
         const rankStr = `${trader.rank}.`.padEnd(4);
         const addressStr = `${trader.address.slice(0, 8)}...${trader.address.slice(-6)}`.padEnd(20);
-        const statusStr = `${statusIcon} ${trader.status}`.padEnd(12);
+        const statusStr = statusColor(`${statusIcon} ${trader.status}`.padEnd(12));
 
         // Format numbers with proper spacing
         const roiValue = (trader.roi >= 0 ? '+' : '') + trader.roi.toFixed(2);

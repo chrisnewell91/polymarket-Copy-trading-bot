@@ -12,13 +12,30 @@ const statusVariant: Record<string, 'default' | 'destructive' | 'secondary'> = {
 };
 
 export function History() {
-  const { data: trades = [], isLoading: tradesLoading } = useTradeHistory();
-  const { data: activities = [], isLoading: activitiesLoading } = useActivityFeed();
+  const { data: trades = [], isLoading: tradesLoading, isError: tradesError, refetch: refetchTrades } = useTradeHistory();
+  const { data: activities = [], isLoading: activitiesLoading, isError: activitiesError, refetch: refetchActivities } = useActivityFeed();
 
   if (tradesLoading || activitiesLoading) {
     return (
       <div className="flex items-center justify-center h-full">
         <p className="text-muted-foreground">Loading history...</p>
+      </div>
+    );
+  }
+
+  if (tradesError || activitiesError) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-3">
+        <p className="text-muted-foreground">Could not load history.</p>
+        <button
+          className="text-sm underline"
+          onClick={() => {
+            void refetchTrades();
+            void refetchActivities();
+          }}
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -64,7 +81,7 @@ export function History() {
                       {trade.price.toFixed(2)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={statusVariant[trade.status]}>
+                      <Badge variant={statusVariant[trade.status] ?? 'secondary'}>
                         {trade.status}
                       </Badge>
                     </TableCell>

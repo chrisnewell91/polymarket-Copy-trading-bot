@@ -7,11 +7,13 @@ import { useBotConfig, useUpdateBotConfig } from '@/lib/api';
 import { shortenAddress } from '@/lib/utils';
 
 export function Traders() {
-  const { data: config, isLoading } = useBotConfig();
+  const { data: config, isLoading, isError, refetch } = useBotConfig();
   const updateConfig = useUpdateBotConfig();
   const [newAddress, setNewAddress] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
-  if (isLoading || !config) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
         <p className="text-muted-foreground">Loading traders...</p>
@@ -19,11 +21,29 @@ export function Traders() {
     );
   }
 
+  if (isError || !config) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-3">
+        <p className="text-muted-foreground">Could not load traders.</p>
+        <Button variant="outline" onClick={() => refetch()}>Retry</Button>
+      </div>
+    );
+  }
+
   function handleAdd() {
     const trimmed = newAddress.trim();
     if (!trimmed || !config) return;
-    if (config.traders.includes(trimmed)) return;
-    updateConfig.mutate({ traders: [...config.traders, trimmed] });
+    if (!/^0x[a-fA-F0-9]{40}$/.test(trimmed)) {
+      setFormError('Enter a wallet address: 0x followed by 40 hex characters.');
+      return;
+    }
+    const normalized = trimmed.toLowerCase();
+    if (config.traders.some((trader) => trader.toLowerCase() === normalized)) {
+      setFormError('That trader is already tracked.');
+      return;
+    }
+    setFormError(null);
+    updateConfig.mutate({ traders: [...config.traders, normalized] });
     setNewAddress('');
   }
 
@@ -32,8 +52,13 @@ export function Traders() {
     updateConfig.mutate({ traders: config.traders.filter((t) => t !== address) });
   }
 
-  function handleCopy(address: string) {
-    navigator.clipboard.writeText(address);
+  async function handleCopy(address: string) {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopyError(null);
+    } catch {
+      setCopyError('Could not copy that address.');
+    }
   }
 
   return (
@@ -61,6 +86,7 @@ export function Traders() {
               Add
             </Button>
           </div>
+          {formError && <p className="text-sm text-destructive mt-2">{formError}</p>}
         </CardContent>
       </Card>
 
@@ -111,6 +137,7 @@ export function Traders() {
               ))}
             </div>
           )}
+          {copyError && <p className="text-sm text-destructive mt-2">{copyError}</p>}
         </CardContent>
       </Card>
     </div>

@@ -2,6 +2,8 @@ import {
     calculateOrderSize,
     getTradeMultiplier,
     validateCopyStrategyConfig,
+    validateLegacyCopyPercentage,
+    parseCopyStrategyName,
     getRecommendedConfig,
     parseTieredMultipliers,
     CopyStrategy,
@@ -22,8 +24,8 @@ describe('Copy Strategy Configuration', () => {
             const result: OrderSizeCalculation = calculateOrderSize(
                 baseConfig,
                 100.0, // traderOrderSize
-                50.0,  // availableBalance
-                0      // currentPositionSize
+                50.0, // availableBalance
+                0 // currentPositionSize
             );
 
             expect(result.traderOrderSize).toBe(100.0);
@@ -33,7 +35,7 @@ describe('Copy Strategy Configuration', () => {
             expect(result.cappedByMax).toBe(false);
             expect(result.reducedByBalance).toBe(false);
             expect(result.belowMinimum).toBe(false);
-            expect(result.reasoning).toContain('10% of $100.00 = $10.00');
+            expect(result.reasoning).toContain("10% of trader's $100.00 = $10.00");
         });
 
         it('should calculate fixed amount correctly', () => {
@@ -60,21 +62,24 @@ describe('Copy Strategy Configuration', () => {
                 adaptiveThreshold: 200.0,
             };
 
-            // Small order (< threshold): should use higher percentage
+            // Small order ($50 < $200 threshold): percentage scales toward 15%.
+            // 10% of $50 would be $5; the higher adaptive percentage is above that.
             const smallOrder = calculateOrderSize(adaptiveConfig, 50.0, 100.0, 0);
-            expect(smallOrder.baseAmount).toBeGreaterThan(5.0); // Higher percentage
+            expect(smallOrder.baseAmount).toBeGreaterThan(5.0);
 
-            // Large order (> threshold): should use lower percentage
+            // Large order ($500 is 2.5x the $200 threshold): percentage is already minPercent (5%).
+            // 5% of $500 = $25, which is below the flat 10% ($50) and not below $5.
             const largeOrder = calculateOrderSize(adaptiveConfig, 500.0, 100.0, 0);
-            expect(largeOrder.baseAmount).toBeLessThan(5.0); // Lower percentage
+            expect(largeOrder.baseAmount).toBeCloseTo(25.0);
+            expect(largeOrder.baseAmount).toBeLessThan(50.0);
         });
 
         it('should apply maximum order size limit', () => {
             const result = calculateOrderSize(
                 { ...baseConfig, maxOrderSizeUSD: 5.0 },
                 100.0, // traderOrderSize
-                50.0,  // availableBalance
-                0      // currentPositionSize
+                50.0, // availableBalance
+                0 // currentPositionSize
             );
 
             expect(result.finalAmount).toBe(5.0);
@@ -86,8 +91,8 @@ describe('Copy Strategy Configuration', () => {
             const result = calculateOrderSize(
                 baseConfig,
                 100.0, // traderOrderSize
-                5.0,   // availableBalance (insufficient)
-                0      // currentPositionSize
+                5.0, // availableBalance (insufficient)
+                0 // currentPositionSize
             );
 
             expect(result.finalAmount).toBe(4.95); // 5.0 * 0.99
@@ -105,7 +110,7 @@ describe('Copy Strategy Configuration', () => {
                 configWithPositionLimit,
                 100.0, // traderOrderSize
                 100.0, // availableBalance
-                45.0   // currentPositionSize (45 + 10 > 50)
+                45.0 // currentPositionSize (45 + 10 > 50)
             );
 
             expect(result.finalAmount).toBe(5.0); // 50 - 45
@@ -116,8 +121,8 @@ describe('Copy Strategy Configuration', () => {
             const result = calculateOrderSize(
                 { ...baseConfig, minOrderSizeUSD: 20.0 },
                 100.0, // traderOrderSize
-                50.0,  // availableBalance
-                0      // currentPositionSize
+                50.0, // availableBalance
+                0 // currentPositionSize
             );
 
             expect(result.finalAmount).toBe(0);
@@ -135,17 +140,17 @@ describe('Copy Strategy Configuration', () => {
                 ],
             };
 
-            // Small trade: 2x multiplier
+            // Small trade: 10% of $25 = $2.50, times the 2x tier = $5
             const smallTrade = calculateOrderSize(configWithTiers, 25.0, 100.0, 0);
-            expect(smallTrade.finalAmount).toBe(20.0); // 10 * 2
+            expect(smallTrade.finalAmount).toBe(5.0);
 
-            // Medium trade: 1x multiplier
+            // Medium trade: 10% of $100 = $10, times the 1x tier = $10
             const mediumTrade = calculateOrderSize(configWithTiers, 100.0, 100.0, 0);
-            expect(mediumTrade.finalAmount).toBe(10.0); // 10 * 1
+            expect(mediumTrade.finalAmount).toBe(10.0);
 
-            // Large trade: 0.5x multiplier
+            // Large trade: 10% of $300 = $30, times the 0.5x tier = $15
             const largeTrade = calculateOrderSize(configWithTiers, 300.0, 100.0, 0);
-            expect(largeTrade.finalAmount).toBe(5.0); // 10 * 0.5
+            expect(largeTrade.finalAmount).toBe(15.0);
         });
     });
 
@@ -198,9 +203,7 @@ describe('Copy Strategy Configuration', () => {
                 maxOrderSizeUSD: 100.0,
                 minOrderSizeUSD: 1.0,
                 tradeMultiplier: 1.5,
-                tieredMultipliers: [
-                    { min: 0, max: 100, multiplier: 2.0 },
-                ],
+                tieredMultipliers: [{ min: 0, max: 100, multiplier: 2.0 }],
             };
 
             expect(getTradeMultiplier(config, 50.0)).toBe(2.0);
@@ -277,7 +280,9 @@ describe('Copy Strategy Configuration', () => {
             };
 
             const errors = validateCopyStrategyConfig(config);
-            expect(errors).toContain('ADAPTIVE strategy requires adaptiveMinPercent and adaptiveMaxPercent');
+            expect(errors).toContain(
+                'ADAPTIVE strategy requires adaptiveMinPercent and adaptiveMaxPercent'
+            );
         });
 
         it('should reject invalid adaptive parameters', () => {
@@ -291,7 +296,70 @@ describe('Copy Strategy Configuration', () => {
             };
 
             const errors = validateCopyStrategyConfig(config);
-            expect(errors).toContain('adaptiveMinPercent cannot be greater than adaptiveMaxPercent');
+            expect(errors).toContain(
+                'adaptiveMinPercent cannot be greater than adaptiveMaxPercent'
+            );
+        });
+
+        it('should reject non-finite copy size from a bad env value', () => {
+            const config: CopyStrategyConfig = {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: Number.NaN,
+                maxOrderSizeUSD: 100.0,
+                minOrderSizeUSD: 1.0,
+            };
+
+            const errors = validateCopyStrategyConfig(config);
+            expect(errors).toContain('copySize must be positive');
+        });
+
+        it('should reject a non-finite order limit', () => {
+            const config: CopyStrategyConfig = {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: 10.0,
+                maxOrderSizeUSD: Number.NaN,
+                minOrderSizeUSD: 1.0,
+            };
+
+            const errors = validateCopyStrategyConfig(config);
+            expect(errors).toContain('maxOrderSizeUSD must be positive');
+        });
+    });
+
+    describe('parseCopyStrategyName', () => {
+        it('should accept known strategy names regardless of case', () => {
+            expect(parseCopyStrategyName('percentage')).toBe(CopyStrategy.PERCENTAGE);
+            expect(parseCopyStrategyName('FIXED')).toBe(CopyStrategy.FIXED);
+            expect(parseCopyStrategyName(' adaptive ')).toBe(CopyStrategy.ADAPTIVE);
+        });
+
+        it('should reject an unknown strategy instead of falling back to PERCENTAGE', () => {
+            expect(() => parseCopyStrategyName('ADAPTIV')).toThrow(/Invalid COPY_STRATEGY/);
+        });
+    });
+
+    describe('validateLegacyCopyPercentage', () => {
+        it('accepts a raw percentage at or under 100 after the multiplier is folded in', () => {
+            const errors = validateLegacyCopyPercentage(60, 2, {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: 120,
+                maxOrderSizeUSD: 100,
+                minOrderSizeUSD: 1,
+                tradeMultiplier: 2,
+            });
+
+            expect(errors).toHaveLength(0);
+        });
+
+        it('still rejects a raw percentage above 100', () => {
+            const errors = validateLegacyCopyPercentage(150, 1, {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: 150,
+                maxOrderSizeUSD: 100,
+                minOrderSizeUSD: 1,
+            });
+
+            expect(errors).toContain('copySize for PERCENTAGE strategy should be <= 100');
         });
     });
 
@@ -358,7 +426,11 @@ describe('Copy Strategy Configuration', () => {
         });
 
         it('should throw on infinite tier not being last', () => {
-            expect(() => parseTieredMultipliers('100+:1.0,1-10:2.0')).toThrow('Tier with infinite upper bound must be last');
+            // Input is sorted by min before validation, so the open-ended tier must
+            // still not be last after that sort (50+ comes before 100-200).
+            expect(() => parseTieredMultipliers('50+:1.0,100-200:2.0')).toThrow(
+                'Tier with infinite upper bound must be last'
+            );
         });
     });
 });

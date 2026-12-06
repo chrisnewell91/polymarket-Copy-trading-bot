@@ -604,10 +604,13 @@ function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean
 }) {
-  // Random width between 50 to 90%.
+  // Stable width between 50% and 89%, derived from the instance id so
+  // skeleton rows differ without calling Math.random during render.
+  const id = React.useId()
   const width = React.useMemo(() => {
-    return `${Math.floor(Math.random() * 40) + 50}%`
-  }, [])
+    const hash = Array.from(id).reduce((sum, char) => sum + char.charCodeAt(0), 0)
+    return `${50 + (hash % 40)}%`
+  }, [id])
 
   return (
     <div
@@ -720,5 +723,4 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
-  useSidebar,
 }

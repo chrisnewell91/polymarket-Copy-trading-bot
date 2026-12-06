@@ -1,12 +1,10 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
 import fetchData from '../utils/fetchData';
+import type { RawActivity, RawPosition } from '../types/external';
 
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
 const RPC_URL = ENV.RPC_URL;
-
-// Gnosis Safe Proxy Factory address on Polygon
-const GNOSIS_SAFE_PROXY_FACTORY = '0xaacfeea03eb1561c4e67d661e40682bd20e3541b';
 
 async function findGnosisSafeProxy() {
     console.log('\n🔍 SEARCHING FOR GNOSIS SAFE PROXY WALLET\n');
@@ -24,7 +22,7 @@ async function findGnosisSafeProxy() {
     console.log('📋 STEP 2: Positions on EOA address\n');
 
     try {
-        const eoaPositions: any[] = await fetchData(
+        const eoaPositions: RawPosition[] = await fetchData(
             `https://data-api.polymarket.com/positions?user=${eoaAddress}`
         );
         console.log(`   Positions: ${eoaPositions?.length || 0}\n`);
@@ -32,7 +30,7 @@ async function findGnosisSafeProxy() {
         if (eoaPositions && eoaPositions.length > 0) {
             console.log('   ✅ There are positions on EOA!\n');
         }
-    } catch (error) {
+    } catch {
         console.log('   ❌ Failed to get positions\n');
     }
 
@@ -41,62 +39,67 @@ async function findGnosisSafeProxy() {
     console.log('📋 STEP 3: Searching for Gnosis Safe Proxy via transactions\n');
 
     try {
-        const activities: any[] = await fetchData(
+        const activities: RawActivity[] = await fetchData(
             `https://data-api.polymarket.com/activity?user=${eoaAddress}&type=TRADE`
         );
 
         if (activities && activities.length > 0) {
             const firstTrade = activities[0];
             const proxyWalletFromTrade = firstTrade.proxyWallet;
-
-            console.log(`   EOA address:          ${eoaAddress}`);
-            console.log(`   Proxy in trades:      ${proxyWalletFromTrade}\n`);
-
-            if (proxyWalletFromTrade.toLowerCase() !== eoaAddress.toLowerCase()) {
-                console.log('   🎯 GNOSIS SAFE PROXY FOUND!\n');
-                console.log(`   Proxy address: ${proxyWalletFromTrade}\n`);
-
-                // Check positions on proxy
-                const proxyPositions: any[] = await fetchData(
-                    `https://data-api.polymarket.com/positions?user=${proxyWalletFromTrade}`
-                );
-
-                console.log(`   Positions on Proxy: ${proxyPositions?.length || 0}\n`);
-
-                if (proxyPositions && proxyPositions.length > 0) {
-                    console.log('   ✅ HERE ARE YOUR POSITIONS!\n');
-
-                    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
-                    console.log('🔧 SOLUTION:\n');
-                    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
-
-                    console.log('Update .env file:\n');
-                    console.log(`PROXY_WALLET=${proxyWalletFromTrade}\n`);
-
-                    console.log('Then the bot will use the correct Gnosis Safe proxy\n');
-                    console.log('and positions will match the frontend!\n');
-
-                    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
-                    console.log('📊 CURRENT STATUS:\n');
-                    console.log(`   Bot uses:           ${ENV.PROXY_WALLET}`);
-                    console.log(`   Should use:        ${proxyWalletFromTrade}\n`);
-
-                    if (ENV.PROXY_WALLET.toLowerCase() === proxyWalletFromTrade.toLowerCase()) {
-                        console.log('   ✅ Addresses match! Everything is configured correctly.\n');
-                    } else {
-                        console.log('   ❌ ADDRESSES DO NOT MATCH!\n');
-                        console.log(
-                            '   This is why you see different positions on bot and frontend.\n'
-                        );
-                    }
-                }
+            if (!proxyWalletFromTrade) {
+                console.log('   Trades did not include a proxy wallet.\n');
             } else {
-                console.log('   ℹ️  Proxy matches EOA (trading directly through EOA)\n');
+                console.log(`   EOA address:          ${eoaAddress}`);
+                console.log(`   Proxy in trades:      ${proxyWalletFromTrade}\n`);
+
+                if (proxyWalletFromTrade.toLowerCase() !== eoaAddress.toLowerCase()) {
+                    console.log('   🎯 GNOSIS SAFE PROXY FOUND!\n');
+                    console.log(`   Proxy address: ${proxyWalletFromTrade}\n`);
+
+                    // Check positions on proxy
+                    const proxyPositions: RawPosition[] = await fetchData(
+                        `https://data-api.polymarket.com/positions?user=${proxyWalletFromTrade}`
+                    );
+
+                    console.log(`   Positions on Proxy: ${proxyPositions?.length || 0}\n`);
+
+                    if (proxyPositions && proxyPositions.length > 0) {
+                        console.log('   ✅ HERE ARE YOUR POSITIONS!\n');
+
+                        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+                        console.log('🔧 SOLUTION:\n');
+                        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+
+                        console.log('Update .env file:\n');
+                        console.log(`PROXY_WALLET=${proxyWalletFromTrade}\n`);
+
+                        console.log('Then the bot will use the correct Gnosis Safe proxy\n');
+                        console.log('and positions will match the frontend!\n');
+
+                        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+                        console.log('📊 CURRENT STATUS:\n');
+                        console.log(`   Bot uses:           ${ENV.PROXY_WALLET}`);
+                        console.log(`   Should use:        ${proxyWalletFromTrade}\n`);
+
+                        if (ENV.PROXY_WALLET.toLowerCase() === proxyWalletFromTrade.toLowerCase()) {
+                            console.log(
+                                '   ✅ Addresses match! Everything is configured correctly.\n'
+                            );
+                        } else {
+                            console.log('   ❌ ADDRESSES DO NOT MATCH!\n');
+                            console.log(
+                                '   This is why you see different positions on bot and frontend.\n'
+                            );
+                        }
+                    }
+                } else {
+                    console.log('   ℹ️  Proxy matches EOA (trading directly through EOA)\n');
+                }
             }
         } else {
             console.log('   ❌ No transactions on this address\n');
         }
-    } catch (error) {
+    } catch {
         console.log('   ❌ Error searching for transactions\n');
     }
 
@@ -110,10 +113,8 @@ async function findGnosisSafeProxy() {
         // Search for ProxyCreation events from Gnosis Safe Factory
         console.log('   Checking Gnosis Safe creation...\n');
 
-        // ABI for ProxyCreation event
-        const eventAbi = ['event ProxyCreation(address indexed proxy, address singleton)'];
-        const iface = new ethers.utils.Interface(eventAbi);
-        const eventTopic = iface.getEventTopic('ProxyCreation');
+        // ProxyCreation logs are not queried here. The check below only counts
+        // EOA transactions so a missing factory scan cannot hang the script.
 
         // Search for events where owner is our EOA
         // Usually Gnosis Safe is created on first transaction
@@ -130,7 +131,7 @@ async function findGnosisSafeProxy() {
         if (txCount > 0) {
             console.log('   ℹ️  EOA has made transactions. Gnosis Safe may exist.\n');
         }
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Failed to check blockchain directly\n');
     }
 

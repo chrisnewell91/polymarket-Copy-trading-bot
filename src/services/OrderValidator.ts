@@ -41,8 +41,16 @@ const validateTrade = async (
     trade: UserActivityInterface,
     userAddress: string
 ): Promise<ValidationResult> => {
-    const positionsBreaker = CircuitBreakerRegistry.getBreaker('polymarket-validation-positions', 3, 30000);
-    const balanceBreaker = CircuitBreakerRegistry.getBreaker('polymarket-validation-balance', 3, 30000);
+    const positionsBreaker = CircuitBreakerRegistry.getBreaker(
+        'polymarket-validation-positions',
+        3,
+        30000
+    );
+    const balanceBreaker = CircuitBreakerRegistry.getBreaker(
+        'polymarket-validation-balance',
+        3,
+        30000
+    );
 
     try {
         // Fetch positions with circuit breaker protection
@@ -51,19 +59,20 @@ const validateTrade = async (
 
         const [my_positions, user_positions] = await Promise.all([
             positionsBreaker.execute(() => fetchData(myPositionsUrl)),
-            positionsBreaker.execute(() => fetchData(userPositionsUrl))
+            positionsBreaker.execute(() => fetchData(userPositionsUrl)),
         ]);
 
         if (!Array.isArray(my_positions) || !Array.isArray(user_positions)) {
             throw new ValidationError('Invalid positions data received from API');
         }
 
-        const my_position = my_positions.find(
-            (position: UserPositionInterface) => position.conditionId === trade.conditionId
-        );
-        const user_position = user_positions.find(
-            (position: UserPositionInterface) => position.conditionId === trade.conditionId
-        );
+        // One condition has a token per outcome. Matching only conditionId can
+        // pick the other outcome and size a sell (or a position cap) against it.
+        const matchesTrade = (position: UserPositionInterface): boolean =>
+            position.conditionId === trade.conditionId && position.asset === trade.asset;
+
+        const my_position = (my_positions as UserPositionInterface[]).find(matchesTrade);
+        const user_position = (user_positions as UserPositionInterface[]).find(matchesTrade);
 
         // Get USDC balance with circuit breaker protection
         const my_balance = await balanceBreaker.execute(() => getMyBalance(PROXY_WALLET));
@@ -73,13 +82,10 @@ const validateTrade = async (
             return total + (pos.currentValue || 0);
         }, 0);
 
-        // Basic validation: ensure we have balance for buy orders
-        if (trade.side === 'BUY' && my_balance < trade.usdcSize) {
-            return {
-                isValid: false,
-                reason: `Insufficient balance: $${my_balance.toFixed(2)} < $${trade.usdcSize.toFixed(2)}`,
-            };
-        }
+        // Do not compare the wallet to the leader's full usdcSize. Copy sizing
+        // (percentage, fixed, adaptive, balance buffer) happens in calculateOrderSize
+        // inside postOrder. Rejecting here dropped copies the wallet could afford,
+        // for example a 10% copy of a $500 buy when the wallet holds $100.
 
         return {
             isValid: true,
@@ -89,7 +95,10 @@ const validateTrade = async (
             userBalance: user_balance,
         };
     } catch (error) {
-        ErrorHandler.handle(error, `Trade validation for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`);
+        ErrorHandler.handle(
+            error,
+            `Trade validation for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`
+        );
         return {
             isValid: false,
             reason: `Validation failed: ${error instanceof Error ? error.message : String(error)}`,

@@ -3,12 +3,13 @@ import axios from 'axios';
 import moment from 'moment';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { RawActivity } from '../types/external';
 
 // Load environment variables (optional for this script)
 dotenv.config();
 
 // Simple fetch function that doesn't require full config
-async function fetchData(url: string): Promise<any> {
+async function fetchData(url: string): Promise<unknown> {
     try {
         const response = await axios.get(url, {
             timeout: 10000,
@@ -131,16 +132,20 @@ async function fetchTraderActivity(traderAddress: string): Promise<Trade[]> {
         }
 
         return activities
-            .filter((activity: any) => activity.timestamp >= cutoffTime)
-            .map((activity: any) => ({
+            .filter(
+                (activity: RawActivity) =>
+                    activity.timestamp >= cutoffTime &&
+                    (activity.side === 'BUY' || activity.side === 'SELL')
+            )
+            .map((activity: RawActivity) => ({
                 timestamp: activity.timestamp,
-                asset: activity.asset,
-                side: activity.side,
+                asset: activity.asset ?? '',
+                side: activity.side === 'SELL' ? ('SELL' as const) : ('BUY' as const),
                 price: activity.price,
                 usdcSize: activity.usdcSize,
                 size: activity.size,
-                conditionId: activity.conditionId,
-                transactionHash: activity.transactionHash,
+                conditionId: activity.conditionId ?? '',
+                transactionHash: activity.transactionHash ?? '',
             }))
             .sort((a, b) => a.timestamp - b.timestamp);
     } catch (error) {
@@ -439,9 +444,9 @@ async function analyzeTrader(traderAddress: string): Promise<TraderAnalysis> {
         const equityPoints = calculateEquityCurve(trades, positions);
 
         // Get current positions from API
-        const currentPositions: Position[] = await fetchData(
+        const currentPositions = (await fetchData(
             `https://data-api.polymarket.com/positions?user=${traderAddress}`
-        );
+        )) as Position[];
 
         // Update positions with current values
         for (const pos of currentPositions) {

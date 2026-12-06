@@ -37,7 +37,10 @@ const getMyBalance = async (address: string): Promise<number> => {
             return parseFloat(balance_usdc_real);
         } catch (error) {
             if (error instanceof Error) {
-                throw new ApiError(`Failed to get balance for ${address.slice(0, 6)}...${address.slice(-4)}: ${error.message}`, true);
+                throw new ApiError(
+                    `Failed to get balance for ${address.slice(0, 6)}...${address.slice(-4)}: ${error.message}`,
+                    true
+                );
             }
             throw ErrorHandler.classifyError(error);
         }

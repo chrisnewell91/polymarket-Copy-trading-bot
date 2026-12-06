@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ENV } from '../config/env';
+import type { RawActivity } from '../types/external';
 
 // Colors for console output
 const colors = {
@@ -110,12 +110,12 @@ async function fetchTraderLeaderboard(): Promise<string[]> {
                 const tradesUrl = `https://data-api.polymarket.com/trades?market=${market.conditionId}&limit=100`;
                 const tradesResp = await axios.get(tradesUrl, { timeout: 5000 });
 
-                tradesResp.data.forEach((trade: any) => {
+                tradesResp.data.forEach((trade: RawActivity) => {
                     if (trade.owner) {
                         traders.add(trade.owner.toLowerCase());
                     }
                 });
-            } catch (e) {
+            } catch {
                 // Skip if market doesn't have trades endpoint
             }
         }
@@ -126,7 +126,7 @@ async function fetchTraderLeaderboard(): Promise<string[]> {
         );
 
         return traderList.slice(0, 20); // Top 20 most active
-    } catch (error) {
+    } catch {
         console.log(colors.yellow('⚠️  Could not fetch leaderboard, using known traders list'));
         return KNOWN_TRADERS;
     }
@@ -149,7 +149,7 @@ async function fetchBatch(
             }
         );
 
-        const trades: Trade[] = response.data.map((item: any) => ({
+        const trades: Trade[] = response.data.map((item: RawActivity) => ({
             id: item.id,
             timestamp: item.timestamp,
             market: item.slug || item.market,
@@ -162,7 +162,7 @@ async function fetchBatch(
         }));
 
         return trades.filter((t) => t.timestamp >= sinceTimestamp);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -234,7 +234,7 @@ async function fetchTraderPositions(traderAddress: string): Promise<Position[]> 
             }
         );
         return response.data;
-    } catch (error) {
+    } catch {
         return [];
     }
 }

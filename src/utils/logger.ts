@@ -5,8 +5,42 @@
 
 import chalk from 'chalk';
 import * as winston from 'winston';
-import * as DailyRotateFile from 'winston-daily-rotate-file';
+import DailyRotateFile from 'winston-daily-rotate-file';
 import * as path from 'path';
+import { WINSTON_LEVELS } from './winstonLevels';
+
+type LogMeta = Record<string, unknown>;
+
+interface TradeLogDetails {
+    asset?: string;
+    side?: string;
+    amount?: number | string;
+    price?: number | string;
+    slug?: string;
+    eventSlug?: string;
+    transactionHash?: string;
+}
+
+interface LoggedPosition {
+    outcome?: string;
+    title?: string;
+    currentValue?: number;
+    percentPnl?: number;
+    avgPrice?: number;
+    curPrice?: number;
+}
+
+/**
+ * warning(), error(), and critical() already print one console line.
+ * Winston's console transport uses the same threshold as the file, so once
+ * severe levels sort below info it would print them a second time.
+ */
+const skipLevelsPrintedByHelpers = winston.format((info) => {
+    if (info.level === 'warn' || info.level === 'error' || info.level === 'critical') {
+        return false;
+    }
+    return info;
+});
 
 /**
  * Enum for log levels.
@@ -17,7 +51,7 @@ enum LogLevel {
     INFO = 1,
     WARN = 2,
     ERROR = 3,
-    CRITICAL = 4
+    CRITICAL = 4,
 }
 
 /**
@@ -37,6 +71,7 @@ class Logger {
 
         // Custom format for console with colors
         const consoleFormat = winston.format.combine(
+            skipLevelsPrintedByHelpers(),
             winston.format.colorize({ all: true }),
             winston.format.timestamp(),
             winston.format.printf(({ timestamp, level, message, ...meta }) => {
@@ -53,17 +88,11 @@ class Logger {
 
         this.logger = winston.createLogger({
             level: LogLevel[this.minLevel].toLowerCase(),
-            levels: {
-                debug: LogLevel.DEBUG,
-                info: LogLevel.INFO,
-                warn: LogLevel.WARN,
-                error: LogLevel.ERROR,
-                critical: LogLevel.CRITICAL
-            },
+            levels: WINSTON_LEVELS,
             transports: [
                 // Console transport with colors
                 new winston.transports.Console({
-                    format: consoleFormat
+                    format: consoleFormat,
                 }),
                 // Daily rotate file transport with JSON
                 new DailyRotateFile({
@@ -72,9 +101,9 @@ class Logger {
                     datePattern: 'YYYY-MM-DD',
                     maxSize: '20m', // 20MB
                     maxFiles: '14d', // Keep 14 days
-                    format: fileFormat
-                })
-            ]
+                    format: fileFormat,
+                }),
+            ],
         });
     }
 
@@ -109,7 +138,7 @@ class Logger {
      * @param {string} message - The message to log.
      * @param {any} [meta] - Additional metadata.
      */
-    static info(message: string, meta?: any) {
+    static info(message: string, meta?: LogMeta) {
         if (this.shouldLog(LogLevel.INFO)) {
             console.log(chalk.blue('ℹ'), message);
         }
@@ -121,7 +150,7 @@ class Logger {
      * @param {string} message - The message to log.
      * @param {any} [meta] - Additional metadata.
      */
-    static success(message: string, meta?: any) {
+    static success(message: string, meta?: LogMeta) {
         if (this.shouldLog(LogLevel.INFO)) {
             console.log(chalk.green('✓'), message);
         }
@@ -133,7 +162,7 @@ class Logger {
      * @param {string} message - The message to log.
      * @param {any} [meta] - Additional metadata.
      */
-    static warning(message: string, meta?: any) {
+    static warning(message: string, meta?: LogMeta) {
         if (this.shouldLog(LogLevel.WARN)) {
             console.log(chalk.yellow('⚠'), message);
         }
@@ -145,7 +174,7 @@ class Logger {
      * @param {string} message - The message to log.
      * @param {any} [meta] - Additional metadata.
      */
-    static error(message: string, meta?: any) {
+    static error(message: string, meta?: LogMeta) {
         if (this.shouldLog(LogLevel.ERROR)) {
             console.log(chalk.red('✗'), message);
         }
@@ -157,7 +186,7 @@ class Logger {
      * @param {string} message - The message to log.
      * @param {any} [meta] - Additional metadata.
      */
-    static debug(message: string, meta?: any) {
+    static debug(message: string, meta?: LogMeta) {
         if (this.shouldLog(LogLevel.DEBUG)) {
             console.log(chalk.gray('🐛'), message);
         }
@@ -169,7 +198,7 @@ class Logger {
      * @param {string} message - The message to log.
      * @param {any} [meta] - Additional metadata.
      */
-    static critical(message: string, meta?: any) {
+    static critical(message: string, meta?: LogMeta) {
         if (this.shouldLog(LogLevel.CRITICAL)) {
             console.log(chalk.red.bold('🚨'), message);
         }
@@ -182,7 +211,7 @@ class Logger {
      * @param {string} action - The action performed.
      * @param {any} details - Trade details.
      */
-    static trade(traderAddress: string, action: string, details: any) {
+    static trade(traderAddress: string, action: string, details: TradeLogDetails) {
         if (this.shouldLog(LogLevel.INFO)) {
             console.log('\n' + chalk.magenta('─'.repeat(70)));
             console.log(chalk.magenta.bold('📊 NEW TRADE DETECTED'));
@@ -219,7 +248,7 @@ class Logger {
             traderAddress: this.formatAddress(traderAddress),
             action,
             ...details,
-            type: 'trade'
+            type: 'trade',
         });
     }
 
@@ -233,7 +262,9 @@ class Logger {
         if (this.shouldLog(LogLevel.INFO)) {
             console.log(chalk.gray('Capital (USDC + Positions):'));
             console.log(
-                chalk.gray(`  Your total capital:   ${chalk.green.bold(`$${myBalance.toFixed(2)}`)}`)
+                chalk.gray(
+                    `  Your total capital:   ${chalk.green.bold(`$${myBalance.toFixed(2)}`)}`
+                )
             );
             console.log(
                 chalk.gray(
@@ -245,7 +276,7 @@ class Logger {
             myBalance,
             traderBalance,
             traderAddress: this.formatAddress(traderAddress),
-            type: 'balance'
+            type: 'balance',
         });
     }
 
@@ -255,12 +286,16 @@ class Logger {
      * @param {string} message - The result message.
      * @param {any} [meta] - Additional metadata.
      */
-    static orderResult(success: boolean, message: string, meta?: any) {
+    static orderResult(success: boolean, message: string, meta?: LogMeta) {
         if (success) {
             if (this.shouldLog(LogLevel.INFO)) {
                 console.log(chalk.green('✓'), chalk.green.bold('Order executed:'), message);
             }
-            this.logger.info('Order executed successfully', { message, ...meta, type: 'order_success' });
+            this.logger.info('Order executed successfully', {
+                message,
+                ...meta,
+                type: 'order_success',
+            });
         } else {
             if (this.shouldLog(LogLevel.ERROR)) {
                 console.log(chalk.red('✗'), chalk.red.bold('Order failed:'), message);
@@ -313,7 +348,7 @@ class Logger {
         this.logger.info('Application startup', {
             traders,
             myWallet: this.maskAddress(myWallet),
-            type: 'startup'
+            type: 'startup',
         });
     }
 
@@ -331,8 +366,14 @@ class Logger {
             });
             console.log('');
         }
-        const traderData = traders.map((addr, i) => ({ address: this.formatAddress(addr), trades: counts[i] }));
-        this.logger.info('Database connection status', { traders: traderData, type: 'db_connection' });
+        const traderData = traders.map((addr, i) => ({
+            address: this.formatAddress(addr),
+            trades: counts[i],
+        }));
+        this.logger.info('Database connection status', {
+            traders: traderData,
+            type: 'db_connection',
+        });
     }
 
     /**
@@ -388,7 +429,7 @@ class Logger {
     static myPositions(
         wallet: string,
         count: number,
-        topPositions: any[],
+        topPositions: LoggedPosition[],
         overallPnl: number,
         totalValue: number,
         initialValue: number,
@@ -426,19 +467,22 @@ class Logger {
                 // Show top positions
                 if (topPositions.length > 0) {
                     console.log(chalk.gray(`\n   🔝 Top Positions:`));
-                    topPositions.forEach((pos: any) => {
-                        const pnlColor = pos.percentPnl >= 0 ? chalk.green : chalk.red;
-                        const pnlSign = pos.percentPnl >= 0 ? '+' : '';
+                    topPositions.forEach((pos) => {
+                        const percentPnl = pos.percentPnl ?? 0;
+                        const title = pos.title ?? '';
+                        const currentValue = pos.currentValue ?? 0;
+                        const pnlColor = percentPnl >= 0 ? chalk.green : chalk.red;
+                        const pnlSign = percentPnl >= 0 ? '+' : '';
                         const avgPrice = pos.avgPrice || 0;
                         const curPrice = pos.curPrice || 0;
                         console.log(
                             chalk.gray(
-                                `      • ${pos.outcome} - ${pos.title.slice(0, 45)}${pos.title.length > 45 ? '...' : ''}`
+                                `      • ${pos.outcome ?? ''} - ${title.slice(0, 45)}${title.length > 45 ? '...' : ''}`
                             )
                         );
                         console.log(
                             chalk.gray(
-                                `        Value: ${chalk.cyan(`$${pos.currentValue.toFixed(2)}`)} | PnL: ${pnlColor(`${pnlSign}${pos.percentPnl.toFixed(1)}%`)}`
+                                `        Value: ${chalk.cyan(`$${currentValue.toFixed(2)}`)} | PnL: ${pnlColor(`${pnlSign}${percentPnl.toFixed(1)}%`)}`
                             )
                         );
                         console.log(
@@ -458,15 +502,15 @@ class Logger {
             totalValue,
             initialValue,
             currentBalance,
-            topPositions: topPositions.map(pos => ({
+            topPositions: topPositions.map((pos) => ({
                 outcome: pos.outcome,
                 title: pos.title,
                 currentValue: pos.currentValue,
                 percentPnl: pos.percentPnl,
                 avgPrice: pos.avgPrice,
-                curPrice: pos.curPrice
+                curPrice: pos.curPrice,
             })),
-            type: 'my_positions'
+            type: 'my_positions',
         });
     }
 
@@ -480,7 +524,7 @@ class Logger {
     static tradersPositions(
         traders: string[],
         positionCounts: number[],
-        positionDetails?: any[][],
+        positionDetails?: LoggedPosition[][],
         profitabilities?: number[]
     ) {
         if (this.shouldLog(LogLevel.INFO)) {
@@ -501,23 +545,32 @@ class Logger {
                     profitStr = ` | ${pnlColor.bold(`${pnlSign}${pnl.toFixed(1)}%`)}`;
                 }
 
-                console.log(chalk.gray(`   ${this.formatAddress(address)}: ${countStr}${profitStr}`));
+                console.log(
+                    chalk.gray(`   ${this.formatAddress(address)}: ${countStr}${profitStr}`)
+                );
 
                 // Show position details if available
-                if (positionDetails && positionDetails[index] && positionDetails[index].length > 0) {
-                    positionDetails[index].forEach((pos: any) => {
-                        const pnlColor = pos.percentPnl >= 0 ? chalk.green : chalk.red;
-                        const pnlSign = pos.percentPnl >= 0 ? '+' : '';
+                if (
+                    positionDetails &&
+                    positionDetails[index] &&
+                    positionDetails[index].length > 0
+                ) {
+                    positionDetails[index].forEach((pos) => {
+                        const percentPnl = pos.percentPnl ?? 0;
+                        const title = pos.title ?? '';
+                        const currentValue = pos.currentValue ?? 0;
+                        const pnlColor = percentPnl >= 0 ? chalk.green : chalk.red;
+                        const pnlSign = percentPnl >= 0 ? '+' : '';
                         const avgPrice = pos.avgPrice || 0;
                         const curPrice = pos.curPrice || 0;
                         console.log(
                             chalk.gray(
-                                `      • ${pos.outcome} - ${pos.title.slice(0, 40)}${pos.title.length > 40 ? '...' : ''}`
+                                `      • ${pos.outcome ?? ''} - ${title.slice(0, 40)}${title.length > 40 ? '...' : ''}`
                             )
                         );
                         console.log(
                             chalk.gray(
-                                `        Value: ${chalk.cyan(`$${pos.currentValue.toFixed(2)}`)} | PnL: ${pnlColor(`${pnlSign}${pos.percentPnl.toFixed(1)}%`)}`
+                                `        Value: ${chalk.cyan(`$${currentValue.toFixed(2)}`)} | PnL: ${pnlColor(`${pnlSign}${percentPnl.toFixed(1)}%`)}`
                             )
                         );
                         console.log(
@@ -534,16 +587,22 @@ class Logger {
             address: this.formatAddress(addr),
             positionCount: positionCounts[i],
             profitability: profitabilities ? profitabilities[i] : undefined,
-            positions: positionDetails && positionDetails[i] ? positionDetails[i].map(pos => ({
-                outcome: pos.outcome,
-                title: pos.title,
-                currentValue: pos.currentValue,
-                percentPnl: pos.percentPnl,
-                avgPrice: pos.avgPrice,
-                curPrice: pos.curPrice
-            })) : []
+            positions:
+                positionDetails && positionDetails[i]
+                    ? positionDetails[i].map((pos) => ({
+                          outcome: pos.outcome,
+                          title: pos.title,
+                          currentValue: pos.currentValue,
+                          percentPnl: pos.percentPnl,
+                          avgPrice: pos.avgPrice,
+                          curPrice: pos.curPrice,
+                      }))
+                    : [],
         }));
-        this.logger.info('Traders positions displayed', { traders: traderData, type: 'traders_positions' });
+        this.logger.info('Traders positions displayed', {
+            traders: traderData,
+            type: 'traders_positions',
+        });
     }
 }
 

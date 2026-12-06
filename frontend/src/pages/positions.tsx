@@ -6,12 +6,21 @@ import { usePositions } from '@/lib/api';
 import { formatCurrency } from '@/lib/utils';
 
 export function Positions() {
-  const { data: positions = [], isLoading } = usePositions();
+  const { data: positions = [], isLoading, isError, refetch } = usePositions();
 
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
         <p className="text-muted-foreground">Loading positions...</p>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-3">
+        <p className="text-muted-foreground">Could not load positions.</p>
+        <button className="text-sm underline" onClick={() => refetch()}>Retry</button>
       </div>
     );
   }

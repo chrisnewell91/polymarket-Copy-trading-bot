@@ -63,8 +63,6 @@ export interface CopyStrategyConfig {
     maxDailyVolumeUSD?: number; // Maximum total volume per day (optional)
 }
 
-
-
 /**
  * Interface for the result of order size calculation, including the final amount and reasoning.
  * @interface OrderSizeCalculation
@@ -104,14 +102,17 @@ export function calculateOrderSize(
             reasoning = `Fixed amount: $${baseAmount.toFixed(2)}`;
             break;
 
-        case CopyStrategy.ADAPTIVE:
+        case CopyStrategy.ADAPTIVE: {
             const adaptivePercent = calculateAdaptivePercent(config, traderOrderSize);
             baseAmount = traderOrderSize * (adaptivePercent / 100);
             reasoning = `Adaptive ${adaptivePercent.toFixed(1)}% of trader's $${traderOrderSize.toFixed(2)} = $${baseAmount.toFixed(2)}`;
             break;
+        }
 
-        default:
-            throw new Error(`Unknown strategy: ${config.strategy}`);
+        default: {
+            const unknownStrategy: never = config.strategy;
+            throw new Error(`Unknown strategy: ${String(unknownStrategy)}`);
+        }
     }
 
     // Step 1.5: Apply tiered or single multiplier based on trader's order size
@@ -129,7 +130,7 @@ export function calculateOrderSize(
     if (finalAmount > config.maxOrderSizeUSD) {
         finalAmount = config.maxOrderSizeUSD;
         cappedByMax = true;
-        reasoning += ` → Capped at max $${config.maxOrderSizeUSD}`;
+        reasoning += ` → Capped at max $${config.maxOrderSizeUSD.toFixed(2)}`;
     }
 
     // Step 3: Apply maximum position size limit (if configured)
@@ -158,7 +159,7 @@ export function calculateOrderSize(
     // Step 5: Check minimum order size
     if (finalAmount < config.minOrderSizeUSD) {
         belowMinimum = true;
-        reasoning += ` → Below minimum $${config.minOrderSizeUSD}`;
+        reasoning += ` → Below minimum $${config.minOrderSizeUSD.toFixed(2)}`;
         finalAmount = 0; // Don't execute
     }
 
@@ -188,13 +189,12 @@ function calculateAdaptivePercent(config: CopyStrategyConfig, traderOrderSize: n
     const threshold = config.adaptiveThreshold ?? 500;
 
     if (traderOrderSize >= threshold) {
-        // Large order: scale down to minPercent
-        // At threshold = minPercent, at 10x threshold = minPercent
+        // Large order: scale from copySize at the threshold down to minPercent at 2x threshold.
+        // factor is 0 at the threshold and 1 at twice the threshold (then stays at minPercent).
         const factor = Math.min(1, traderOrderSize / threshold - 1);
         return lerp(config.copySize, minPercent, factor);
     } else {
-        // Small order: scale up to maxPercent
-        // At $0 = maxPercent, at threshold = copySize
+        // Small order: scale from maxPercent at $0 down to copySize at the threshold.
         const factor = traderOrderSize / threshold;
         return lerp(maxPercent, config.copySize, factor);
     }
@@ -208,13 +208,49 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * Validate copy strategy configuration
+ * Resolve a COPY_STRATEGY env value. Unknown names used to fall through to PERCENTAGE,
+ * which silently changed order size.
  */
+export function parseCopyStrategyName(strategyStr: string): CopyStrategy {
+    const normalized = strategyStr.trim().toUpperCase();
+    switch (normalized) {
+        case CopyStrategy.PERCENTAGE:
+            return CopyStrategy.PERCENTAGE;
+        case CopyStrategy.FIXED:
+            return CopyStrategy.FIXED;
+        case CopyStrategy.ADAPTIVE:
+            return CopyStrategy.ADAPTIVE;
+        default:
+            throw new Error(
+                `Invalid COPY_STRATEGY "${strategyStr}". Expected PERCENTAGE, FIXED, or ADAPTIVE.`
+            );
+    }
+}
+
+/**
+ * Legacy configs fold TRADE_MULTIPLIER into copySize (so 60% × 2 becomes 120).
+ * The 100% cap applies to the raw COPY_PERCENTAGE, not that product. The returned
+ * config keeps the existing effective copySize so sizing does not change.
+ */
+export function validateLegacyCopyPercentage(
+    rawPercentage: number,
+    tradeMultiplier: number,
+    config: CopyStrategyConfig
+): string[] {
+    return validateCopyStrategyConfig({
+        ...config,
+        strategy: CopyStrategy.PERCENTAGE,
+        copySize: rawPercentage,
+        tradeMultiplier,
+    });
+}
+
 export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[] {
     const errors: string[] = [];
 
-    // Validate copySize
-    if (config.copySize <= 0) {
+    // NaN fails every <= 0 comparison, so a bad COPY_SIZE used to pass validation
+    // and then skip or mis-size every buy.
+    if (!Number.isFinite(config.copySize) || config.copySize <= 0) {
         errors.push('copySize must be positive');
     }
 
@@ -223,11 +259,11 @@ export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[]
     }
 
     // Validate limits
-    if (config.maxOrderSizeUSD <= 0) {
+    if (!Number.isFinite(config.maxOrderSizeUSD) || config.maxOrderSizeUSD <= 0) {
         errors.push('maxOrderSizeUSD must be positive');
     }
 
-    if (config.minOrderSizeUSD <= 0) {
+    if (!Number.isFinite(config.minOrderSizeUSD) || config.minOrderSizeUSD <= 0) {
         errors.push('minOrderSizeUSD must be positive');
     }
 
@@ -235,16 +271,35 @@ export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[]
         errors.push('minOrderSizeUSD cannot be greater than maxOrderSizeUSD');
     }
 
+    if (
+        config.tradeMultiplier !== undefined &&
+        (!Number.isFinite(config.tradeMultiplier) || config.tradeMultiplier < 0)
+    ) {
+        errors.push('tradeMultiplier must be a non-negative number');
+    }
+
     // Validate adaptive parameters
     if (config.strategy === CopyStrategy.ADAPTIVE) {
-        if (!config.adaptiveMinPercent || !config.adaptiveMaxPercent) {
+        const minPercent = config.adaptiveMinPercent;
+        const maxPercent = config.adaptiveMaxPercent;
+        if (
+            minPercent === undefined ||
+            maxPercent === undefined ||
+            !Number.isFinite(minPercent) ||
+            !Number.isFinite(maxPercent) ||
+            minPercent <= 0 ||
+            maxPercent <= 0
+        ) {
             errors.push('ADAPTIVE strategy requires adaptiveMinPercent and adaptiveMaxPercent');
+        } else if (minPercent > maxPercent) {
+            errors.push('adaptiveMinPercent cannot be greater than adaptiveMaxPercent');
         }
 
-        if (config.adaptiveMinPercent && config.adaptiveMaxPercent) {
-            if (config.adaptiveMinPercent > config.adaptiveMaxPercent) {
-                errors.push('adaptiveMinPercent cannot be greater than adaptiveMaxPercent');
-            }
+        if (
+            config.adaptiveThreshold !== undefined &&
+            (!Number.isFinite(config.adaptiveThreshold) || config.adaptiveThreshold <= 0)
+        ) {
+            errors.push('adaptiveThreshold must be a positive number');
         }
     }
 
@@ -358,7 +413,8 @@ export function parseTieredMultipliers(tiersStr: string): MultiplierTier[] {
     // Sort tiers by min value
     tiers.sort((a, b) => a.min - b.min);
 
-    // Validate no overlaps and no gaps
+    // An open-ended tier must be last after sorting. Tiers may have gaps;
+    // sizes that match no tier use the last tier's multiplier. Overlaps are rejected.
     for (let i = 0; i < tiers.length - 1; i++) {
         const current = tiers[i];
         const next = tiers[i + 1];

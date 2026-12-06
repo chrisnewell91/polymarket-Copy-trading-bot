@@ -46,7 +46,10 @@ jest.mock('../../utils/circuitBreaker', () => ({
     },
 }));
 
-import { getTradeActivityCutoffTimestampSec, isTradeActivityTooOld } from '../../services/tradeMonitor';
+import {
+    getTradeActivityCutoffTimestampSec,
+    isTradeActivityTooOld,
+} from '../../services/tradeMonitor';
 
 describe('tradeMonitor cutoff filtering', () => {
     const fixedNowMs = Date.UTC(2025, 0, 1, 12, 0, 0);

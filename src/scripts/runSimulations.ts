@@ -109,7 +109,7 @@ async function runBatch(configs: SimulationConfig[]): Promise<void> {
         console.log(colors.bold(`\n[${i + 1}/${configs.length}] Running simulation...`));
         try {
             await runSimulation(configs[i]);
-        } catch (error) {
+        } catch {
             console.log(colors.red(`Simulation ${i + 1} failed, continuing with next...\n`));
         }
 

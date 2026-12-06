@@ -13,13 +13,15 @@ import { calculateOrderSize, getTradeMultiplier } from '../config/copyStrategy';
 const RETRY_LIMIT = ENV.RETRY_LIMIT;
 const COPY_STRATEGY_CONFIG = ENV.COPY_STRATEGY_CONFIG;
 
-// Legacy parameters (for backward compatibility in SELL logic)
-const TRADE_MULTIPLIER = ENV.TRADE_MULTIPLIER;
-const COPY_PERCENTAGE = ENV.COPY_PERCENTAGE;
-
 // Polymarket minimum order sizes
 const MIN_ORDER_SIZE_USD = 1.0; // Minimum order size in USD for BUY orders
 const MIN_ORDER_SIZE_TOKENS = 1.0; // Minimum order size in tokens for SELL/MERGE orders
+
+/** Bookkeeping written for one activity row. myBoughtSize stays on the filled leg only. */
+export interface PostOrderResult {
+    bot: true;
+    botExcutedTime?: number;
+}
 
 const extractOrderError = (response: unknown): string | undefined => {
     if (!response) {
@@ -92,13 +94,23 @@ const postOrder = async (
     userAddress: string
 ) => {
     const UserActivity = getUserActivityModel(userAddress);
+    const recordTrade = async (update: {
+        bot: true;
+        botExcutedTime?: number;
+        myBoughtSize?: number;
+    }): Promise<PostOrderResult> => {
+        await UserActivity.updateOne({ _id: trade._id }, update);
+        if (update.botExcutedTime !== undefined) {
+            return { bot: true, botExcutedTime: update.botExcutedTime };
+        }
+        return { bot: true };
+    };
     //Merge strategy
     if (condition === 'merge') {
         Logger.info('Executing MERGE strategy...');
         if (!my_position) {
             Logger.warning('No position to merge');
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
-            return;
+            return recordTrade({ bot: true });
         }
         let remaining = my_position.size;
 
@@ -107,8 +119,7 @@ const postOrder = async (
             Logger.warning(
                 `Position size (${remaining.toFixed(2)} tokens) too small to merge - skipping`
             );
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
-            return;
+            return recordTrade({ bot: true });
         }
 
         let retry = 0;
@@ -117,8 +128,7 @@ const postOrder = async (
             const orderBook = await clobClient.getOrderBook(trade.asset);
             if (!orderBook.bids || orderBook.bids.length === 0) {
                 Logger.warning('No bids available in order book');
-                await UserActivity.updateOne({ _id: trade._id }, { bot: true });
-                break;
+                return recordTrade({ bot: true });
             }
 
             const maxPriceBid = orderBook.bids.reduce((max, bid) => {
@@ -171,17 +181,12 @@ const postOrder = async (
             }
         }
         if (abortDueToFunds) {
-            await UserActivity.updateOne(
-                { _id: trade._id },
-                { bot: true, botExcutedTime: RETRY_LIMIT }
-            );
-            return;
+            return recordTrade({ bot: true, botExcutedTime: RETRY_LIMIT });
         }
         if (retry >= RETRY_LIMIT) {
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true, botExcutedTime: retry });
-        } else {
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
+            return recordTrade({ bot: true, botExcutedTime: retry });
         }
+        return recordTrade({ bot: true });
     } else if (condition === 'buy') {
         //Buy strategy
         Logger.info('Executing BUY strategy...');
@@ -209,8 +214,7 @@ const postOrder = async (
             if (orderCalc.belowMinimum) {
                 Logger.warning(`💡 Increase COPY_SIZE or wait for larger trades`);
             }
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
-            return;
+            return recordTrade({ bot: true });
         }
 
         let remaining = orderCalc.finalAmount;
@@ -223,7 +227,6 @@ const postOrder = async (
             const orderBook = await clobClient.getOrderBook(trade.asset);
             if (!orderBook.asks || orderBook.asks.length === 0) {
                 Logger.warning('No asks available in order book');
-                await UserActivity.updateOne({ _id: trade._id }, { bot: true });
                 break;
             }
 
@@ -234,7 +237,6 @@ const postOrder = async (
             Logger.info(`Best ask: ${minPriceAsk.size} @ $${minPriceAsk.price}`);
             if (parseFloat(minPriceAsk.price) - 0.05 > trade.price) {
                 Logger.warning('Price slippage too high - skipping trade');
-                await UserActivity.updateOne({ _id: trade._id }, { bot: true });
                 break;
             }
 
@@ -242,10 +244,6 @@ const postOrder = async (
             if (remaining < MIN_ORDER_SIZE_USD) {
                 Logger.info(
                     `Remaining amount ($${remaining.toFixed(2)}) below minimum - completing trade`
-                );
-                await UserActivity.updateOne(
-                    { _id: trade._id },
-                    { bot: true, myBoughtSize: totalBoughtTokens }
                 );
                 break;
             }
@@ -293,24 +291,19 @@ const postOrder = async (
                 );
             }
         }
-        if (abortDueToFunds) {
-            await UserActivity.updateOne(
-                { _id: trade._id },
-                { bot: true, botExcutedTime: RETRY_LIMIT, myBoughtSize: totalBoughtTokens }
-            );
-            return;
-        }
-        if (retry >= RETRY_LIMIT) {
-            await UserActivity.updateOne(
-                { _id: trade._id },
-                { bot: true, botExcutedTime: retry, myBoughtSize: totalBoughtTokens }
-            );
-        } else {
-            await UserActivity.updateOne(
-                { _id: trade._id },
-                { bot: true, myBoughtSize: totalBoughtTokens }
-            );
-        }
+        const buyResult = abortDueToFunds
+            ? await recordTrade({
+                  bot: true,
+                  botExcutedTime: RETRY_LIMIT,
+                  myBoughtSize: totalBoughtTokens,
+              })
+            : retry >= RETRY_LIMIT
+              ? await recordTrade({
+                    bot: true,
+                    botExcutedTime: retry,
+                    myBoughtSize: totalBoughtTokens,
+                })
+              : await recordTrade({ bot: true, myBoughtSize: totalBoughtTokens });
 
         // Log the tracked purchase for later sell reference
         if (totalBoughtTokens > 0) {
@@ -318,14 +311,14 @@ const postOrder = async (
                 `📝 Tracked purchase: ${totalBoughtTokens.toFixed(2)} tokens for future sell calculations`
             );
         }
+        return buyResult;
     } else if (condition === 'sell') {
         //Sell strategy
         Logger.info('Executing SELL strategy...');
         let remaining = 0;
         if (!my_position) {
             Logger.warning('No position to sell');
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
-            return;
+            return recordTrade({ bot: true });
         }
 
         // Get all previous BUY trades for this asset to calculate total bought
@@ -397,8 +390,7 @@ const postOrder = async (
                 `❌ Cannot execute: Sell amount ${remaining.toFixed(2)} tokens below minimum (${MIN_ORDER_SIZE_TOKENS} token)`
             );
             Logger.warning(`💡 This happens when position sizes are too small or mismatched`);
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
-            return;
+            return recordTrade({ bot: true });
         }
 
         // Cap sell amount to available position size
@@ -417,7 +409,6 @@ const postOrder = async (
         while (remaining > 0 && retry < RETRY_LIMIT) {
             const orderBook = await clobClient.getOrderBook(trade.asset);
             if (!orderBook.bids || orderBook.bids.length === 0) {
-                await UserActivity.updateOne({ _id: trade._id }, { bot: true });
                 Logger.warning('No bids available in order book');
                 break;
             }
@@ -433,7 +424,6 @@ const postOrder = async (
                 Logger.info(
                     `Remaining amount (${remaining.toFixed(2)} tokens) below minimum - completing trade`
                 );
-                await UserActivity.updateOne({ _id: trade._id }, { bot: true });
                 break;
             }
 
@@ -444,7 +434,6 @@ const postOrder = async (
                 Logger.info(
                     `Order amount (${sellAmount.toFixed(2)} tokens) below minimum - completing trade`
                 );
-                await UserActivity.updateOne({ _id: trade._id }, { bot: true });
                 break;
             }
 
@@ -519,17 +508,12 @@ const postOrder = async (
         }
 
         if (abortDueToFunds) {
-            await UserActivity.updateOne(
-                { _id: trade._id },
-                { bot: true, botExcutedTime: RETRY_LIMIT }
-            );
-            return;
+            return recordTrade({ bot: true, botExcutedTime: RETRY_LIMIT });
         }
         if (retry >= RETRY_LIMIT) {
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true, botExcutedTime: retry });
-        } else {
-            await UserActivity.updateOne({ _id: trade._id }, { bot: true });
+            return recordTrade({ bot: true, botExcutedTime: retry });
         }
+        return recordTrade({ bot: true });
     } else {
         Logger.error(`Unknown condition: ${condition}`);
     }

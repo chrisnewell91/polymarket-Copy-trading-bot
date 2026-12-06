@@ -7,6 +7,7 @@ import { ethers } from 'ethers';
 import { AssetType, ClobClient, getContractConfig } from '@polymarket/clob-client';
 import { SignatureType } from '@polymarket/order-utils';
 import { ENV } from '../config/env';
+import { apiErrorDetail, errorCode, errorMessage } from '../utils/unknownError';
 
 const PROXY_WALLET = ENV.PROXY_WALLET;
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
@@ -61,16 +62,16 @@ const buildClobClient = async (provider: ethers.providers.JsonRpcProvider): Prom
     try {
         try {
             creds = await initialClient.createApiKey();
-        } catch (createError: any) {
-            const msg = createError?.response?.data?.error || createError?.message;
+        } catch (createError: unknown) {
+            const msg = apiErrorDetail(createError);
             createWarning = `⚠️  Unable to create new API key${msg ? `: ${msg}` : ''}`;
         }
 
         if (!creds?.key) {
             try {
                 creds = await initialClient.deriveApiKey();
-            } catch (deriveError: any) {
-                const msg = deriveError?.response?.data?.error || deriveError?.message;
+            } catch (deriveError: unknown) {
+                const msg = apiErrorDetail(deriveError);
                 deriveWarning = `⚠️  Unable to derive API key${msg ? `: ${msg}` : ''}`;
             }
         }
@@ -138,7 +139,7 @@ const syncPolymarketAllowanceCache = async (
             asset_type: AssetType.COLLATERAL,
         } as const;
 
-        const updateResult: any = await clobClient.updateBalanceAllowance(updateParams);
+        const updateResult: unknown = await clobClient.updateBalanceAllowance(updateParams);
         if (updateResult && typeof updateResult === 'object' && 'error' in updateResult) {
             console.log(`⚠️  Polymarket cache update failed: ${updateResult.error}`);
             return;
@@ -154,7 +155,7 @@ const syncPolymarketAllowanceCache = async (
             console.log('ℹ  Polymarket cache update response:', JSON.stringify(updateResult));
         }
 
-        const balanceResponse: any = await clobClient.getBalanceAllowance(updateParams);
+        const balanceResponse: unknown = await clobClient.getBalanceAllowance(updateParams);
         if (!balanceResponse || typeof balanceResponse !== 'object') {
             console.log(
                 '⚠️  Unexpected response from Polymarket when fetching balance/allowance:',
@@ -170,14 +171,15 @@ const syncPolymarketAllowanceCache = async (
             return;
         }
 
-        const { balance, allowance } = balanceResponse as {
+        const balanceInfo = balanceResponse as {
             balance?: string;
             allowance?: string;
             allowances?: Record<string, string>;
         };
+        const { balance, allowance } = balanceInfo;
         let allowanceValue: string | undefined = allowance;
-        if (!allowanceValue && balanceResponse.allowances) {
-            for (const [address, value] of Object.entries(balanceResponse.allowances)) {
+        if (!allowanceValue && balanceInfo.allowances) {
+            for (const [address, value] of Object.entries(balanceInfo.allowances)) {
                 if (
                     address.toLowerCase() === POLYMARKET_EXCHANGE_LOWER &&
                     typeof value === 'string'
@@ -200,8 +202,8 @@ const syncPolymarketAllowanceCache = async (
         const syncedAllowance = formatClobAmount(allowanceValue, decimals);
         console.log(`💾 Polymarket Recorded Balance: ${syncedBalance} USDC`);
         console.log(`💾 Polymarket Recorded Allowance: ${syncedAllowance} USDC\n`);
-    } catch (syncError: any) {
-        console.log(`⚠️  Unable to sync Polymarket cache: ${syncError?.message || syncError}`);
+    } catch (syncError: unknown) {
+        console.log(`⚠️  Unable to sync Polymarket cache: ${errorMessage(syncError)}`);
     }
 };
 
@@ -340,9 +342,9 @@ async function checkAndSetAllowance() {
         }
 
         await syncPolymarketAllowanceCache(polymarketDecimals, provider);
-    } catch (error: any) {
-        console.error('❌ Error:', error.message);
-        if (error.code === 'INSUFFICIENT_FUNDS') {
+    } catch (error: unknown) {
+        console.error('❌ Error:', errorMessage(error));
+        if (errorCode(error) === 'INSUFFICIENT_FUNDS') {
             console.log('\n⚠️  You need MATIC for gas fees on Polygon!');
         }
     }

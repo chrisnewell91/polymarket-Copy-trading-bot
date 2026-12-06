@@ -14,8 +14,16 @@ export function formatCurrency(value: number): string {
   }).format(value);
 }
 
-export function formatPercentage(value: number): string {
-  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+export function formatPercentage(
+  value: number,
+  options?: { signed?: boolean; digits?: number }
+): string {
+  if (!Number.isFinite(value)) return '—';
+  const digits = options?.digits ?? 2;
+  const text = value.toFixed(digits);
+  const signed = options?.signed ?? true;
+  if (!signed || value < 0) return `${text}%`;
+  return `+${text}%`;
 }
 
 export function formatDate(date: string): string {

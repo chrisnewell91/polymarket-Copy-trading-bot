@@ -2,7 +2,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { DashboardStats, Position, Trade, ActivityEvent, PerformanceData, BotConfig, TimeRange, BotStatus } from './types';
 import {  mockStats, mockPositions, mockTrades, mockActivity, mockPerformance, mockBotConfig } from './mock-data';
 
-// Using mock data for now - replace with actual API calls later
+// Using mock data for now - replace with actual API calls later.
+// Mutations write this copy so a later refetch does not restore the original mock.
+let botConfigState: BotConfig = {
+  ...mockBotConfig,
+  traders: [...mockBotConfig.traders],
+};
 
 export function useDashboardStats() {
   return useQuery({
@@ -63,7 +68,7 @@ export function useBotConfig() {
     queryKey: ['bot', 'config'],
     queryFn: async (): Promise<BotConfig> => {
       await new Promise(resolve => setTimeout(resolve, 300));
-      return mockBotConfig;
+      return botConfigState;
     },
   });
 }
@@ -75,8 +80,9 @@ export function useUpdateBotConfig() {
       await new Promise(resolve => setTimeout(resolve, 500));
       return { success: true, config };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bot', 'config'] });
+    onSuccess: (_data, config) => {
+      botConfigState = { ...botConfigState, ...config };
+      queryClient.setQueryData<BotConfig>(['bot', 'config'], botConfigState);
     },
   });
 }
@@ -88,8 +94,9 @@ export function useToggleBotStatus() {
       await new Promise(resolve => setTimeout(resolve, 500));
       return { success: true, status };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bot', 'config'] });
+    onSuccess: (_data, status) => {
+      botConfigState = { ...botConfigState, status };
+      queryClient.setQueryData<BotConfig>(['bot', 'config'], botConfigState);
     },
   });
 }

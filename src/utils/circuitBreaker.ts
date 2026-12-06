@@ -121,7 +121,7 @@ export class CircuitBreaker {
         return {
             state: this.state,
             failures: this.failures,
-            lastFailureTime: this.lastFailureTime
+            lastFailureTime: this.lastFailureTime,
         };
     }
 
@@ -172,10 +172,7 @@ export class CircuitBreakerRegistry {
         recoveryTimeout: number = 60000
     ): CircuitBreaker {
         if (!this.breakers.has(name)) {
-            this.breakers.set(
-                name,
-                new CircuitBreaker(name, failureThreshold, recoveryTimeout)
-            );
+            this.breakers.set(name, new CircuitBreaker(name, failureThreshold, recoveryTimeout));
         }
         return this.breakers.get(name)!;
     }
@@ -194,8 +191,12 @@ export class CircuitBreakerRegistry {
      * }
      * ```
      */
-    static getAllStates(): Record<string, { state: string; failures: number; lastFailureTime: number }> {
-        const states: Record<string, { state: string; failures: number; lastFailureTime: number }> = {};
+    static getAllStates(): Record<
+        string,
+        { state: string; failures: number; lastFailureTime: number }
+    > {
+        const states: Record<string, { state: string; failures: number; lastFailureTime: number }> =
+            {};
         for (const [name, breaker] of this.breakers) {
             states[name] = breaker.getState();
         }

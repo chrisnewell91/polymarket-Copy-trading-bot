@@ -4,12 +4,13 @@
  */
 
 import { ENV } from '../config/env';
+import { UserPositionInterface } from '../interfaces/User';
 import { getUserActivityModel, getUserPositionModel } from '../models/userHistory';
 import fetchData from '../utils/fetchData';
+import getMyBalance from '../utils/getMyBalance';
 import Logger from '../utils/logger';
 import { ErrorHandler } from '../utils/errorHandler';
 import { CircuitBreakerRegistry } from '../utils/circuitBreaker';
-import { DatabaseError, NetworkError } from '../errors';
 
 const USER_ADDRESSES = ENV.USER_ADDRESSES;
 const TOO_OLD_TIMESTAMP = ENV.TOO_OLD_TIMESTAMP;
@@ -19,7 +20,10 @@ export const getTradeActivityCutoffTimestampSec = (currentTimeMs: number = Date.
     return Math.floor(currentTimeMs / 1000) - TOO_OLD_TIMESTAMP * 3600;
 };
 
-export const isTradeActivityTooOld = (activityTimestampSec: number, currentTimeMs: number = Date.now()): boolean => {
+export const isTradeActivityTooOld = (
+    activityTimestampSec: number,
+    currentTimeMs: number = Date.now()
+): boolean => {
     const cutoffTimestampSec = getTradeActivityCutoffTimestampSec(currentTimeMs);
     return activityTimestampSec < cutoffTimestampSec;
 };
@@ -52,7 +56,10 @@ const init = async () => {
             );
             counts.push(count || 0);
         } catch (error) {
-            ErrorHandler.handle(error, `Database initialization for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Database initialization for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             counts.push(0);
         }
     }
@@ -65,10 +72,11 @@ const init = async () => {
 
     try {
         const myPositionsUrl = `https://data-api.polymarket.com/positions?user=${ENV.PROXY_WALLET}`;
-        const myPositions = await positionsBreaker.execute(() => fetchData(myPositionsUrl));
+        const myPositions = (await positionsBreaker.execute(() =>
+            fetchData(myPositionsUrl)
+        )) as UserPositionInterface[];
 
         // Get current USDC balance
-        const getMyBalance = (await import('../utils/getMyBalance')).default;
         const currentBalance = await balanceBreaker.execute(() => getMyBalance(ENV.PROXY_WALLET));
 
         if (Array.isArray(myPositions) && myPositions.length > 0) {
@@ -76,7 +84,7 @@ const init = async () => {
             let totalValue = 0;
             let initialValue = 0;
             let weightedPnl = 0;
-            myPositions.forEach((pos: any) => {
+            myPositions.forEach((pos) => {
                 const value = pos.currentValue || 0;
                 const initial = pos.initialValue || 0;
                 const pnl = pos.percentPnl || 0;
@@ -88,7 +96,7 @@ const init = async () => {
 
             // Get top 5 positions by profitability (PnL)
             const myTopPositions = myPositions
-                .sort((a: any, b: any) => (b.percentPnl || 0) - (a.percentPnl || 0))
+                .sort((a, b) => (b.percentPnl || 0) - (a.percentPnl || 0))
                 .slice(0, 5);
 
             Logger.clearLine();
@@ -114,7 +122,7 @@ const init = async () => {
 
     // Show current positions count with details for traders you're copying
     const positionCounts: number[] = [];
-    const positionDetails: any[][] = [];
+    const positionDetails: UserPositionInterface[][] = [];
     const profitabilities: number[] = [];
     for (const { address, UserPosition } of userModels) {
         try {
@@ -144,14 +152,17 @@ const init = async () => {
                     .sort((a, b) => (b.percentPnl || 0) - (a.percentPnl || 0))
                     .slice(0, 3)
                     .map((p) => p.toObject());
-                positionDetails.push(topPositions);
+                positionDetails.push(topPositions as unknown as UserPositionInterface[]);
             } else {
                 positionCounts.push(0);
                 positionDetails.push([]);
                 profitabilities.push(0);
             }
         } catch (error) {
-            ErrorHandler.handle(error, `Processing positions for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Processing positions for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             positionCounts.push(0);
             positionDetails.push([]);
             profitabilities.push(0);
@@ -168,7 +179,11 @@ const init = async () => {
  */
 const fetchTradeData = async () => {
     const activityBreaker = CircuitBreakerRegistry.getBreaker('polymarket-activity', 5, 60000);
-    const positionsBreaker = CircuitBreakerRegistry.getBreaker('polymarket-user-positions', 3, 30000);
+    const positionsBreaker = CircuitBreakerRegistry.getBreaker(
+        'polymarket-user-positions',
+        3,
+        30000
+    );
 
     for (const { address, UserActivity, UserPosition } of userModels) {
         try {
@@ -190,7 +205,10 @@ const fetchTradeData = async () => {
 
                     // Check if this trade already exists in database
                     const existingActivity = await ErrorHandler.withErrorHandling(
-                        () => UserActivity.findOne({ transactionHash: activity.transactionHash }).exec(),
+                        () =>
+                            UserActivity.findOne({
+                                transactionHash: activity.transactionHash,
+                            }).exec(),
                         `Database check for existing trade ${activity.transactionHash}`,
                         'findOne trade'
                     );
@@ -232,9 +250,14 @@ const fetchTradeData = async () => {
                         'save trade'
                     );
 
-                    Logger.info(`New trade detected for ${address.slice(0, 6)}...${address.slice(-4)}`);
+                    Logger.info(
+                        `New trade detected for ${address.slice(0, 6)}...${address.slice(-4)}`
+                    );
                 } catch (error) {
-                    ErrorHandler.handle(error, `Processing trade activity for ${address.slice(0, 6)}...${address.slice(-4)}`);
+                    ErrorHandler.handle(
+                        error,
+                        `Processing trade activity for ${address.slice(0, 6)}...${address.slice(-4)}`
+                    );
                     // Continue processing other activities
                 }
             }
@@ -248,48 +271,55 @@ const fetchTradeData = async () => {
                     try {
                         // Update or create position
                         await ErrorHandler.withErrorHandling(
-                            () => UserPosition.findOneAndUpdate(
-                                { asset: position.asset, conditionId: position.conditionId },
-                                {
-                                    proxyWallet: position.proxyWallet,
-                                    asset: position.asset,
-                                    conditionId: position.conditionId,
-                                    size: position.size,
-                                    avgPrice: position.avgPrice,
-                                    initialValue: position.initialValue,
-                                    currentValue: position.currentValue,
-                                    cashPnl: position.cashPnl,
-                                    percentPnl: position.percentPnl,
-                                    totalBought: position.totalBought,
-                                    realizedPnl: position.realizedPnl,
-                                    percentRealizedPnl: position.percentRealizedPnl,
-                                    curPrice: position.curPrice,
-                                    redeemable: position.redeemable,
-                                    mergeable: position.mergeable,
-                                    title: position.title,
-                                    slug: position.slug,
-                                    icon: position.icon,
-                                    eventSlug: position.eventSlug,
-                                    outcome: position.outcome,
-                                    outcomeIndex: position.outcomeIndex,
-                                    oppositeOutcome: position.oppositeOutcome,
-                                    oppositeAsset: position.oppositeAsset,
-                                    endDate: position.endDate,
-                                    negativeRisk: position.negativeRisk,
-                                },
-                                { upsert: true }
-                            ).exec(),
+                            () =>
+                                UserPosition.findOneAndUpdate(
+                                    { asset: position.asset, conditionId: position.conditionId },
+                                    {
+                                        proxyWallet: position.proxyWallet,
+                                        asset: position.asset,
+                                        conditionId: position.conditionId,
+                                        size: position.size,
+                                        avgPrice: position.avgPrice,
+                                        initialValue: position.initialValue,
+                                        currentValue: position.currentValue,
+                                        cashPnl: position.cashPnl,
+                                        percentPnl: position.percentPnl,
+                                        totalBought: position.totalBought,
+                                        realizedPnl: position.realizedPnl,
+                                        percentRealizedPnl: position.percentRealizedPnl,
+                                        curPrice: position.curPrice,
+                                        redeemable: position.redeemable,
+                                        mergeable: position.mergeable,
+                                        title: position.title,
+                                        slug: position.slug,
+                                        icon: position.icon,
+                                        eventSlug: position.eventSlug,
+                                        outcome: position.outcome,
+                                        outcomeIndex: position.outcomeIndex,
+                                        oppositeOutcome: position.oppositeOutcome,
+                                        oppositeAsset: position.oppositeAsset,
+                                        endDate: position.endDate,
+                                        negativeRisk: position.negativeRisk,
+                                    },
+                                    { upsert: true }
+                                ).exec(),
                             `Database update for position ${position.asset}`,
                             'update position'
                         );
                     } catch (error) {
-                        ErrorHandler.handle(error, `Updating position ${position.asset} for ${address.slice(0, 6)}...${address.slice(-4)}`);
+                        ErrorHandler.handle(
+                            error,
+                            `Updating position ${position.asset} for ${address.slice(0, 6)}...${address.slice(-4)}`
+                        );
                         // Continue with other positions
                     }
                 }
             }
         } catch (error) {
-            ErrorHandler.handle(error, `Fetching data for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Fetching data for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             // Continue with next user
         }
     }

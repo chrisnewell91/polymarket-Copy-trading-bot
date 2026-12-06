@@ -2,7 +2,7 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 
 import connectDB, { closeDB } from '../config/db';
-import { performHealthCheck, logHealthCheck } from '../utils/healthCheck';
+import { performHealthCheck, logHealthCheck, type HealthCheckResult } from '../utils/healthCheck';
 import { ENV } from '../config/env';
 
 const colors = {
@@ -22,7 +22,7 @@ function printHeader() {
     console.log(`${colors.reset}\n`);
 }
 
-function printRecommendations(result: any) {
+function printRecommendations(result: HealthCheckResult) {
     const issues: string[] = [];
 
     if (result.checks.database.status === 'error') {
