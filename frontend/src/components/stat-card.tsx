@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { TrendingUp, TrendingDown, type LucideIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, formatPercentage } from '@/lib/utils';
 
 interface StatCardProps {
   title: string;
@@ -29,7 +29,7 @@ export function StatCard({ title, value, change, changeLabel, icon: Icon, classN
           <div className={cn("flex items-center gap-1 text-xs mt-2", isPositive ? "profit" : "loss")}>
             <TrendIcon className="h-3 w-3" />
             <span className="font-medium">
-              {isPositive ? '+' : ''}{change}%
+              {formatPercentage(change)}
             </span>
             {changeLabel && <span className="text-muted-foreground ml-1">{changeLabel}</span>}
           </div>

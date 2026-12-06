@@ -27,8 +27,8 @@ export function ActivityFeed({ activities }: ActivityFeedProps) {
   return (
     <div className="space-y-4">
       {activities.map((activity) => {
-        const Icon = iconMap[activity.type];
-        const color = colorMap[activity.type];
+        const Icon = iconMap[activity.type] ?? AlertCircle;
+        const color = colorMap[activity.type] ?? 'text-muted-foreground';
 
         return (
           <div key={activity.id} className="flex gap-3 items-start">

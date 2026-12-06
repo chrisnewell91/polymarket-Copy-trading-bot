@@ -75,8 +75,12 @@ export function useUpdateBotConfig() {
       await new Promise(resolve => setTimeout(resolve, 500));
       return { success: true, config };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bot', 'config'] });
+    onSuccess: (_data, config) => {
+      // The fetch still returns the static mock. Writing the cache here is what
+      // keeps add/remove trader and saved settings on screen after the mutation.
+      queryClient.setQueryData<BotConfig>(['bot', 'config'], (current) =>
+        current ? { ...current, ...config } : current
+      );
     },
   });
 }
@@ -88,8 +92,10 @@ export function useToggleBotStatus() {
       await new Promise(resolve => setTimeout(resolve, 500));
       return { success: true, status };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bot', 'config'] });
+    onSuccess: (_data, status) => {
+      queryClient.setQueryData<BotConfig>(['bot', 'config'], (current) =>
+        current ? { ...current, status } : current
+      );
     },
   });
 }

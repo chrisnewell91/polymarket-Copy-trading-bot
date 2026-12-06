@@ -5,6 +5,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { TimeRange } from '@/lib/types';
 import { usePerformanceData } from '@/lib/api';
+import { formatCurrency } from '@/lib/utils';
 
 export function PerformanceChart() {
   const [timeRange, setTimeRange] = useState<TimeRange>('7d');
@@ -79,7 +80,7 @@ export function PerformanceChart() {
                 axisLine={false}
                 tickMargin={8}
                 className="text-xs"
-                tickFormatter={(value) => `$${value}`}
+                tickFormatter={(value) => formatCurrency(Number(value))}
               />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Area

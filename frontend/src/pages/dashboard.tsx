@@ -5,12 +5,12 @@ import { PositionsTable } from '@/components/positions-table';
 import { ActivityFeed } from '@/components/activity-feed';
 import { PerformanceChart } from '@/components/performance-chart';
 import { useDashboardStats, usePositions, useActivityFeed } from '@/lib/api';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatPercentage } from '@/lib/utils';
 
 export function Dashboard() {
-  const { data: stats, isLoading: statsLoading } = useDashboardStats();
-  const { data: positions = [], isLoading: positionsLoading } = usePositions();
-  const { data: activities = [], isLoading: activitiesLoading } = useActivityFeed(10);
+  const { data: stats, isLoading: statsLoading, isError: statsError, refetch: refetchStats } = useDashboardStats();
+  const { data: positions = [], isLoading: positionsLoading, isError: positionsError, refetch: refetchPositions } = usePositions();
+  const { data: activities = [], isLoading: activitiesLoading, isError: activitiesError, refetch: refetchActivities } = useActivityFeed(10);
 
   if (statsLoading || positionsLoading || activitiesLoading) {
     return (
@@ -20,8 +20,22 @@ export function Dashboard() {
     );
   }
 
-  if (!stats) {
-    return <div>Error loading dashboard</div>;
+  if (statsError || positionsError || activitiesError || !stats) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-3">
+        <p className="text-muted-foreground">Could not load the dashboard.</p>
+        <button
+          className="text-sm underline"
+          onClick={() => {
+            void refetchStats();
+            void refetchPositions();
+            void refetchActivities();
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -47,7 +61,7 @@ export function Dashboard() {
         />
         <StatCard
           title="Success Rate"
-          value={`${stats.successRate}%`}
+          value={formatPercentage(stats.successRate, { signed: false, digits: 1 })}
           icon={Target}
         />
       </div>
@@ -64,7 +78,11 @@ export function Dashboard() {
               <CardTitle>Active Positions</CardTitle>
             </CardHeader>
             <CardContent>
-              <PositionsTable positions={positions} />
+              {positions.length === 0 ? (
+                <p className="text-muted-foreground text-center py-8">No open positions</p>
+              ) : (
+                <PositionsTable positions={positions} />
+              )}
             </CardContent>
           </Card>
         </div>
