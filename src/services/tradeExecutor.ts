@@ -43,11 +43,12 @@ const readTempTrades = async (): Promise<TradeWithUser[]> => {
             // Only get trades that haven't been processed yet (bot: false AND botExcutedTime: 0)
             // This prevents processing the same trade multiple times
             const trades = await ErrorHandler.withErrorHandling(
-                () => model
-                    .find({
-                        $and: [{ type: 'TRADE' }, { bot: false }, { botExcutedTime: 0 }],
-                    })
-                    .exec(),
+                () =>
+                    model
+                        .find({
+                            $and: [{ type: 'TRADE' }, { bot: false }, { botExcutedTime: 0 }],
+                        })
+                        .exec(),
                 `Database query for pending trades of ${address.slice(0, 6)}...${address.slice(-4)}`,
                 'find pending trades'
             );
@@ -60,7 +61,10 @@ const readTempTrades = async (): Promise<TradeWithUser[]> => {
                 allTrades.push(...tradesWithUser);
             }
         } catch (error) {
-            ErrorHandler.handle(error, `Reading pending trades for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Reading pending trades for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             // Continue with other users
         }
     }
@@ -116,7 +120,10 @@ const tradeExecutor = async (clobClient: ClobClient) => {
                     for (const trade of trades) {
                         try {
                             // Only aggregate BUY trades below minimum threshold
-                            if (trade.side === 'BUY' && trade.usdcSize < TRADE_AGGREGATION_MIN_TOTAL_USD) {
+                            if (
+                                trade.side === 'BUY' &&
+                                trade.usdcSize < TRADE_AGGREGATION_MIN_TOTAL_USD
+                            ) {
                                 Logger.info(
                                     `Adding $${trade.usdcSize.toFixed(2)} ${trade.side} trade to aggregation buffer for ${trade.slug || trade.asset}`
                                 );
@@ -132,7 +139,10 @@ const tradeExecutor = async (clobClient: ClobClient) => {
                                 );
                             }
                         } catch (error) {
-                            ErrorHandler.handle(error, `Processing trade for ${trade.userAddress.slice(0, 6)}...${trade.userAddress.slice(-4)}`);
+                            ErrorHandler.handle(
+                                error,
+                                `Processing trade for ${trade.userAddress.slice(0, 6)}...${trade.userAddress.slice(-4)}`
+                            );
                             // Continue with other trades
                         }
                     }
@@ -153,7 +163,7 @@ const tradeExecutor = async (clobClient: ClobClient) => {
                     );
                     lastCheck = Date.now();
                 }
-    
+
                 // Update waiting message
                 if (trades.length === 0 && readyAggregations.length === 0) {
                     if (Date.now() - lastCheck > 300) {

@@ -30,7 +30,7 @@ enum LogLevel {
     INFO = 1,
     WARN = 2,
     ERROR = 3,
-    CRITICAL = 4
+    CRITICAL = 4,
 }
 
 /**
@@ -71,7 +71,7 @@ class Logger {
             transports: [
                 // Console transport with colors
                 new winston.transports.Console({
-                    format: consoleFormat
+                    format: consoleFormat,
                 }),
                 // Daily rotate file transport with JSON
                 new DailyRotateFile({
@@ -80,9 +80,9 @@ class Logger {
                     datePattern: 'YYYY-MM-DD',
                     maxSize: '20m', // 20MB
                     maxFiles: '14d', // Keep 14 days
-                    format: fileFormat
-                })
-            ]
+                    format: fileFormat,
+                }),
+            ],
         });
     }
 
@@ -227,7 +227,7 @@ class Logger {
             traderAddress: this.formatAddress(traderAddress),
             action,
             ...details,
-            type: 'trade'
+            type: 'trade',
         });
     }
 
@@ -241,7 +241,9 @@ class Logger {
         if (this.shouldLog(LogLevel.INFO)) {
             console.log(chalk.gray('Capital (USDC + Positions):'));
             console.log(
-                chalk.gray(`  Your total capital:   ${chalk.green.bold(`$${myBalance.toFixed(2)}`)}`)
+                chalk.gray(
+                    `  Your total capital:   ${chalk.green.bold(`$${myBalance.toFixed(2)}`)}`
+                )
             );
             console.log(
                 chalk.gray(
@@ -253,7 +255,7 @@ class Logger {
             myBalance,
             traderBalance,
             traderAddress: this.formatAddress(traderAddress),
-            type: 'balance'
+            type: 'balance',
         });
     }
 
@@ -268,7 +270,11 @@ class Logger {
             if (this.shouldLog(LogLevel.INFO)) {
                 console.log(chalk.green('✓'), chalk.green.bold('Order executed:'), message);
             }
-            this.logger.info('Order executed successfully', { message, ...meta, type: 'order_success' });
+            this.logger.info('Order executed successfully', {
+                message,
+                ...meta,
+                type: 'order_success',
+            });
         } else {
             if (this.shouldLog(LogLevel.ERROR)) {
                 console.log(chalk.red('✗'), chalk.red.bold('Order failed:'), message);
@@ -321,7 +327,7 @@ class Logger {
         this.logger.info('Application startup', {
             traders,
             myWallet: this.maskAddress(myWallet),
-            type: 'startup'
+            type: 'startup',
         });
     }
 
@@ -339,8 +345,14 @@ class Logger {
             });
             console.log('');
         }
-        const traderData = traders.map((addr, i) => ({ address: this.formatAddress(addr), trades: counts[i] }));
-        this.logger.info('Database connection status', { traders: traderData, type: 'db_connection' });
+        const traderData = traders.map((addr, i) => ({
+            address: this.formatAddress(addr),
+            trades: counts[i],
+        }));
+        this.logger.info('Database connection status', {
+            traders: traderData,
+            type: 'db_connection',
+        });
     }
 
     /**
@@ -466,15 +478,15 @@ class Logger {
             totalValue,
             initialValue,
             currentBalance,
-            topPositions: topPositions.map(pos => ({
+            topPositions: topPositions.map((pos) => ({
                 outcome: pos.outcome,
                 title: pos.title,
                 currentValue: pos.currentValue,
                 percentPnl: pos.percentPnl,
                 avgPrice: pos.avgPrice,
-                curPrice: pos.curPrice
+                curPrice: pos.curPrice,
             })),
-            type: 'my_positions'
+            type: 'my_positions',
         });
     }
 
@@ -509,10 +521,16 @@ class Logger {
                     profitStr = ` | ${pnlColor.bold(`${pnlSign}${pnl.toFixed(1)}%`)}`;
                 }
 
-                console.log(chalk.gray(`   ${this.formatAddress(address)}: ${countStr}${profitStr}`));
+                console.log(
+                    chalk.gray(`   ${this.formatAddress(address)}: ${countStr}${profitStr}`)
+                );
 
                 // Show position details if available
-                if (positionDetails && positionDetails[index] && positionDetails[index].length > 0) {
+                if (
+                    positionDetails &&
+                    positionDetails[index] &&
+                    positionDetails[index].length > 0
+                ) {
                     positionDetails[index].forEach((pos: any) => {
                         const pnlColor = pos.percentPnl >= 0 ? chalk.green : chalk.red;
                         const pnlSign = pos.percentPnl >= 0 ? '+' : '';
@@ -542,16 +560,22 @@ class Logger {
             address: this.formatAddress(addr),
             positionCount: positionCounts[i],
             profitability: profitabilities ? profitabilities[i] : undefined,
-            positions: positionDetails && positionDetails[i] ? positionDetails[i].map(pos => ({
-                outcome: pos.outcome,
-                title: pos.title,
-                currentValue: pos.currentValue,
-                percentPnl: pos.percentPnl,
-                avgPrice: pos.avgPrice,
-                curPrice: pos.curPrice
-            })) : []
+            positions:
+                positionDetails && positionDetails[i]
+                    ? positionDetails[i].map((pos) => ({
+                          outcome: pos.outcome,
+                          title: pos.title,
+                          currentValue: pos.currentValue,
+                          percentPnl: pos.percentPnl,
+                          avgPrice: pos.avgPrice,
+                          curPrice: pos.curPrice,
+                      }))
+                    : [],
         }));
-        this.logger.info('Traders positions displayed', { traders: traderData, type: 'traders_positions' });
+        this.logger.info('Traders positions displayed', {
+            traders: traderData,
+            type: 'traders_positions',
+        });
     }
 }
 

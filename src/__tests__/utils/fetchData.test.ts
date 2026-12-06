@@ -29,7 +29,11 @@ jest.mock('../../config/env', () => ({
  * axios.get rejects with AxiosError. jest.mock('axios') replaces isAxiosError
  * with a stub that returns undefined, so restore the real check.
  */
-const asAxiosError = (error: { code?: string; message?: string; response?: { status: number } }) => ({
+const asAxiosError = (error: {
+    code?: string;
+    message?: string;
+    response?: { status: number };
+}) => ({
     isAxiosError: true,
     ...error,
 });

@@ -22,8 +22,8 @@ describe('Copy Strategy Configuration', () => {
             const result: OrderSizeCalculation = calculateOrderSize(
                 baseConfig,
                 100.0, // traderOrderSize
-                50.0,  // availableBalance
-                0      // currentPositionSize
+                50.0, // availableBalance
+                0 // currentPositionSize
             );
 
             expect(result.traderOrderSize).toBe(100.0);
@@ -76,8 +76,8 @@ describe('Copy Strategy Configuration', () => {
             const result = calculateOrderSize(
                 { ...baseConfig, maxOrderSizeUSD: 5.0 },
                 100.0, // traderOrderSize
-                50.0,  // availableBalance
-                0      // currentPositionSize
+                50.0, // availableBalance
+                0 // currentPositionSize
             );
 
             expect(result.finalAmount).toBe(5.0);
@@ -89,8 +89,8 @@ describe('Copy Strategy Configuration', () => {
             const result = calculateOrderSize(
                 baseConfig,
                 100.0, // traderOrderSize
-                5.0,   // availableBalance (insufficient)
-                0      // currentPositionSize
+                5.0, // availableBalance (insufficient)
+                0 // currentPositionSize
             );
 
             expect(result.finalAmount).toBe(4.95); // 5.0 * 0.99
@@ -108,7 +108,7 @@ describe('Copy Strategy Configuration', () => {
                 configWithPositionLimit,
                 100.0, // traderOrderSize
                 100.0, // availableBalance
-                45.0   // currentPositionSize (45 + 10 > 50)
+                45.0 // currentPositionSize (45 + 10 > 50)
             );
 
             expect(result.finalAmount).toBe(5.0); // 50 - 45
@@ -119,8 +119,8 @@ describe('Copy Strategy Configuration', () => {
             const result = calculateOrderSize(
                 { ...baseConfig, minOrderSizeUSD: 20.0 },
                 100.0, // traderOrderSize
-                50.0,  // availableBalance
-                0      // currentPositionSize
+                50.0, // availableBalance
+                0 // currentPositionSize
             );
 
             expect(result.finalAmount).toBe(0);
@@ -201,9 +201,7 @@ describe('Copy Strategy Configuration', () => {
                 maxOrderSizeUSD: 100.0,
                 minOrderSizeUSD: 1.0,
                 tradeMultiplier: 1.5,
-                tieredMultipliers: [
-                    { min: 0, max: 100, multiplier: 2.0 },
-                ],
+                tieredMultipliers: [{ min: 0, max: 100, multiplier: 2.0 }],
             };
 
             expect(getTradeMultiplier(config, 50.0)).toBe(2.0);
@@ -280,7 +278,9 @@ describe('Copy Strategy Configuration', () => {
             };
 
             const errors = validateCopyStrategyConfig(config);
-            expect(errors).toContain('ADAPTIVE strategy requires adaptiveMinPercent and adaptiveMaxPercent');
+            expect(errors).toContain(
+                'ADAPTIVE strategy requires adaptiveMinPercent and adaptiveMaxPercent'
+            );
         });
 
         it('should reject invalid adaptive parameters', () => {
@@ -294,7 +294,9 @@ describe('Copy Strategy Configuration', () => {
             };
 
             const errors = validateCopyStrategyConfig(config);
-            expect(errors).toContain('adaptiveMinPercent cannot be greater than adaptiveMaxPercent');
+            expect(errors).toContain(
+                'adaptiveMinPercent cannot be greater than adaptiveMaxPercent'
+            );
         });
     });
 

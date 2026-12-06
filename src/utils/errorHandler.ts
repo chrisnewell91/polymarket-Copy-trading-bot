@@ -8,7 +8,7 @@ import {
     ApiError,
     InsufficientFundsError,
     CircuitBreakerError,
-    ConfigurationError
+    ConfigurationError,
 } from '../errors';
 
 /**
@@ -41,7 +41,7 @@ export class ErrorHandler {
             severity: error.severity,
             isRetryable: error.isRetryable,
             context,
-            type: 'custom_error'
+            type: 'custom_error',
         };
 
         switch (error.severity) {
@@ -61,7 +61,10 @@ export class ErrorHandler {
 
         // Log additional context for retryable errors
         if (error.isRetryable) {
-            Logger.info(`🔄 Error is retryable: ${error.code}`, { code: error.code, type: 'retryable_error' });
+            Logger.info(`🔄 Error is retryable: ${error.code}`, {
+                code: error.code,
+                type: 'retryable_error',
+            });
         }
     }
 
@@ -69,14 +72,22 @@ export class ErrorHandler {
      * Handle generic JavaScript errors
      */
     private static handleGenericError(error: Error, context: string): void {
-        Logger.error(`${context}: ${error.message}`, { context, stack: error.stack, type: 'generic_error' });
+        Logger.error(`${context}: ${error.message}`, {
+            context,
+            stack: error.stack,
+            type: 'generic_error',
+        });
     }
 
     /**
      * Handle unknown error types
      */
     private static handleUnknownError(error: unknown, context: string): void {
-        Logger.error(`${context}: Unknown error occurred`, { error: String(error), context, type: 'unknown_error' });
+        Logger.error(`${context}: Unknown error occurred`, {
+            error: String(error),
+            context,
+            type: 'unknown_error',
+        });
     }
 
     /**
@@ -123,21 +134,31 @@ export class ErrorHandler {
             const message = error.message.toLowerCase();
 
             // Network-related errors
-            if (message.includes('timeout') || message.includes('network') ||
-                message.includes('connection') || message.includes('enotfound') ||
-                message.includes('econnrefused')) {
+            if (
+                message.includes('timeout') ||
+                message.includes('network') ||
+                message.includes('connection') ||
+                message.includes('enotfound') ||
+                message.includes('econnrefused')
+            ) {
                 return new NetworkError(error.message, true);
             }
 
             // Database-related errors
-            if (message.includes('mongo') || message.includes('database') ||
-                message.includes('connection') && message.includes('failed')) {
+            if (
+                message.includes('mongo') ||
+                message.includes('database') ||
+                (message.includes('connection') && message.includes('failed'))
+            ) {
                 return new DatabaseError(error.message, true);
             }
 
             // API-related errors
-            if (message.includes('api') || message.includes('http') ||
-                message.includes('request') && message.includes('failed')) {
+            if (
+                message.includes('api') ||
+                message.includes('http') ||
+                (message.includes('request') && message.includes('failed'))
+            ) {
                 return new ApiError(error.message, true);
             }
 
@@ -199,12 +220,18 @@ export class ErrorHandler {
                 return true;
 
             case 'circuit_break':
-                Logger.warning(`🔌 Circuit breaker activated for ${error.code} in ${context}`, meta);
+                Logger.warning(
+                    `🔌 Circuit breaker activated for ${error.code} in ${context}`,
+                    meta
+                );
                 // Circuit breaker is already handled at the call site
                 return true;
 
             case 'shutdown':
-                Logger.critical(`🚨 Critical error ${error.code} in ${context} - initiating shutdown`, meta);
+                Logger.critical(
+                    `🚨 Critical error ${error.code} in ${context} - initiating shutdown`,
+                    meta
+                );
                 // In a real application, this might trigger graceful shutdown.
                 // Return the never-typed exit so this case does not fall through.
                 return process.exit(1);
@@ -242,7 +269,7 @@ export class ErrorHandler {
                     `⚠️  ${context} failed (attempt ${attempt}/${maxRetries}), retrying in ${delay}ms...`,
                     { context, attempt, maxRetries, delay, type: 'retry_attempt' }
                 );
-                await new Promise(resolve => setTimeout(resolve, delay));
+                await new Promise((resolve) => setTimeout(resolve, delay));
             }
         }
         return null;

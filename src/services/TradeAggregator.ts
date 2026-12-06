@@ -130,7 +130,10 @@ const getReadyAggregatedTrades = async (): Promise<AggregatedTrade[]> => {
                             'update aggregated trade status'
                         );
                     } catch (error) {
-                        ErrorHandler.handle(error, `Failed to mark aggregated trade ${trade._id} as processed`);
+                        ErrorHandler.handle(
+                            error,
+                            `Failed to mark aggregated trade ${trade._id} as processed`
+                        );
                         // Continue with other trades
                     }
                 }

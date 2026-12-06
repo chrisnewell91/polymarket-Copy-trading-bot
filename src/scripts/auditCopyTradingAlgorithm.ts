@@ -829,16 +829,16 @@ function saveAuditReport(report: AuditReport) {
     };
 
     fs.writeFileSync(filepath, JSON.stringify(data, null, 2), 'utf8');
-        console.log(colors.green(`✓ Audit report saved to: ${filepath}\n`));
-    }
-    
-    /**
-     * Main function to run the copy trading algorithm audit.
-     * @async
-     * @function main
-     * @returns {Promise<void>}
-     */
-    async function main() {
+    console.log(colors.green(`✓ Audit report saved to: ${filepath}\n`));
+}
+
+/**
+ * Main function to run the copy trading algorithm audit.
+ * @async
+ * @function main
+ * @returns {Promise<void>}
+ */
+async function main() {
     console.log(colors.cyan('\n' + '═'.repeat(100)));
     console.log(colors.cyan('  🔍 INDEPENDENT AUDIT: COPY TRADING ALGORITHM VERIFICATION'));
     console.log(colors.cyan('═'.repeat(100)) + '\n');

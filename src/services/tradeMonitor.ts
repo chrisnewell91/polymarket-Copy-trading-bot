@@ -19,7 +19,10 @@ export const getTradeActivityCutoffTimestampSec = (currentTimeMs: number = Date.
     return Math.floor(currentTimeMs / 1000) - TOO_OLD_TIMESTAMP * 3600;
 };
 
-export const isTradeActivityTooOld = (activityTimestampSec: number, currentTimeMs: number = Date.now()): boolean => {
+export const isTradeActivityTooOld = (
+    activityTimestampSec: number,
+    currentTimeMs: number = Date.now()
+): boolean => {
     const cutoffTimestampSec = getTradeActivityCutoffTimestampSec(currentTimeMs);
     return activityTimestampSec < cutoffTimestampSec;
 };
@@ -52,7 +55,10 @@ const init = async () => {
             );
             counts.push(count || 0);
         } catch (error) {
-            ErrorHandler.handle(error, `Database initialization for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Database initialization for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             counts.push(0);
         }
     }
@@ -151,7 +157,10 @@ const init = async () => {
                 profitabilities.push(0);
             }
         } catch (error) {
-            ErrorHandler.handle(error, `Processing positions for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Processing positions for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             positionCounts.push(0);
             positionDetails.push([]);
             profitabilities.push(0);
@@ -168,7 +177,11 @@ const init = async () => {
  */
 const fetchTradeData = async () => {
     const activityBreaker = CircuitBreakerRegistry.getBreaker('polymarket-activity', 5, 60000);
-    const positionsBreaker = CircuitBreakerRegistry.getBreaker('polymarket-user-positions', 3, 30000);
+    const positionsBreaker = CircuitBreakerRegistry.getBreaker(
+        'polymarket-user-positions',
+        3,
+        30000
+    );
 
     for (const { address, UserActivity, UserPosition } of userModels) {
         try {
@@ -190,7 +203,10 @@ const fetchTradeData = async () => {
 
                     // Check if this trade already exists in database
                     const existingActivity = await ErrorHandler.withErrorHandling(
-                        () => UserActivity.findOne({ transactionHash: activity.transactionHash }).exec(),
+                        () =>
+                            UserActivity.findOne({
+                                transactionHash: activity.transactionHash,
+                            }).exec(),
                         `Database check for existing trade ${activity.transactionHash}`,
                         'findOne trade'
                     );
@@ -232,9 +248,14 @@ const fetchTradeData = async () => {
                         'save trade'
                     );
 
-                    Logger.info(`New trade detected for ${address.slice(0, 6)}...${address.slice(-4)}`);
+                    Logger.info(
+                        `New trade detected for ${address.slice(0, 6)}...${address.slice(-4)}`
+                    );
                 } catch (error) {
-                    ErrorHandler.handle(error, `Processing trade activity for ${address.slice(0, 6)}...${address.slice(-4)}`);
+                    ErrorHandler.handle(
+                        error,
+                        `Processing trade activity for ${address.slice(0, 6)}...${address.slice(-4)}`
+                    );
                     // Continue processing other activities
                 }
             }
@@ -248,48 +269,55 @@ const fetchTradeData = async () => {
                     try {
                         // Update or create position
                         await ErrorHandler.withErrorHandling(
-                            () => UserPosition.findOneAndUpdate(
-                                { asset: position.asset, conditionId: position.conditionId },
-                                {
-                                    proxyWallet: position.proxyWallet,
-                                    asset: position.asset,
-                                    conditionId: position.conditionId,
-                                    size: position.size,
-                                    avgPrice: position.avgPrice,
-                                    initialValue: position.initialValue,
-                                    currentValue: position.currentValue,
-                                    cashPnl: position.cashPnl,
-                                    percentPnl: position.percentPnl,
-                                    totalBought: position.totalBought,
-                                    realizedPnl: position.realizedPnl,
-                                    percentRealizedPnl: position.percentRealizedPnl,
-                                    curPrice: position.curPrice,
-                                    redeemable: position.redeemable,
-                                    mergeable: position.mergeable,
-                                    title: position.title,
-                                    slug: position.slug,
-                                    icon: position.icon,
-                                    eventSlug: position.eventSlug,
-                                    outcome: position.outcome,
-                                    outcomeIndex: position.outcomeIndex,
-                                    oppositeOutcome: position.oppositeOutcome,
-                                    oppositeAsset: position.oppositeAsset,
-                                    endDate: position.endDate,
-                                    negativeRisk: position.negativeRisk,
-                                },
-                                { upsert: true }
-                            ).exec(),
+                            () =>
+                                UserPosition.findOneAndUpdate(
+                                    { asset: position.asset, conditionId: position.conditionId },
+                                    {
+                                        proxyWallet: position.proxyWallet,
+                                        asset: position.asset,
+                                        conditionId: position.conditionId,
+                                        size: position.size,
+                                        avgPrice: position.avgPrice,
+                                        initialValue: position.initialValue,
+                                        currentValue: position.currentValue,
+                                        cashPnl: position.cashPnl,
+                                        percentPnl: position.percentPnl,
+                                        totalBought: position.totalBought,
+                                        realizedPnl: position.realizedPnl,
+                                        percentRealizedPnl: position.percentRealizedPnl,
+                                        curPrice: position.curPrice,
+                                        redeemable: position.redeemable,
+                                        mergeable: position.mergeable,
+                                        title: position.title,
+                                        slug: position.slug,
+                                        icon: position.icon,
+                                        eventSlug: position.eventSlug,
+                                        outcome: position.outcome,
+                                        outcomeIndex: position.outcomeIndex,
+                                        oppositeOutcome: position.oppositeOutcome,
+                                        oppositeAsset: position.oppositeAsset,
+                                        endDate: position.endDate,
+                                        negativeRisk: position.negativeRisk,
+                                    },
+                                    { upsert: true }
+                                ).exec(),
                             `Database update for position ${position.asset}`,
                             'update position'
                         );
                     } catch (error) {
-                        ErrorHandler.handle(error, `Updating position ${position.asset} for ${address.slice(0, 6)}...${address.slice(-4)}`);
+                        ErrorHandler.handle(
+                            error,
+                            `Updating position ${position.asset} for ${address.slice(0, 6)}...${address.slice(-4)}`
+                        );
                         // Continue with other positions
                     }
                 }
             }
         } catch (error) {
-            ErrorHandler.handle(error, `Fetching data for ${address.slice(0, 6)}...${address.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Fetching data for ${address.slice(0, 6)}...${address.slice(-4)}`
+            );
             // Continue with next user
         }
     }

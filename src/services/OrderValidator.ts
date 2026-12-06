@@ -41,8 +41,16 @@ const validateTrade = async (
     trade: UserActivityInterface,
     userAddress: string
 ): Promise<ValidationResult> => {
-    const positionsBreaker = CircuitBreakerRegistry.getBreaker('polymarket-validation-positions', 3, 30000);
-    const balanceBreaker = CircuitBreakerRegistry.getBreaker('polymarket-validation-balance', 3, 30000);
+    const positionsBreaker = CircuitBreakerRegistry.getBreaker(
+        'polymarket-validation-positions',
+        3,
+        30000
+    );
+    const balanceBreaker = CircuitBreakerRegistry.getBreaker(
+        'polymarket-validation-balance',
+        3,
+        30000
+    );
 
     try {
         // Fetch positions with circuit breaker protection
@@ -51,7 +59,7 @@ const validateTrade = async (
 
         const [my_positions, user_positions] = await Promise.all([
             positionsBreaker.execute(() => fetchData(myPositionsUrl)),
-            positionsBreaker.execute(() => fetchData(userPositionsUrl))
+            positionsBreaker.execute(() => fetchData(userPositionsUrl)),
         ]);
 
         if (!Array.isArray(my_positions) || !Array.isArray(user_positions)) {
@@ -89,7 +97,10 @@ const validateTrade = async (
             userBalance: user_balance,
         };
     } catch (error) {
-        ErrorHandler.handle(error, `Trade validation for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`);
+        ErrorHandler.handle(
+            error,
+            `Trade validation for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`
+        );
         return {
             isValid: false,
             reason: `Validation failed: ${error instanceof Error ? error.message : String(error)}`,

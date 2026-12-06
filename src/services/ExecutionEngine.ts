@@ -34,7 +34,8 @@ const executeTrade = async (
         // Mark trade as being processed immediately to prevent duplicate processing
         const UserActivity = getUserActivityModel(userAddress);
         await ErrorHandler.withErrorHandling(
-            () => UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: 1 } }).exec(),
+            () =>
+                UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: 1 } }).exec(),
             `Marking trade as processing for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`,
             'mark trade processing'
         );
@@ -56,7 +57,11 @@ const executeTrade = async (
             Logger.error(`Trade validation failed: ${validation.reason}`);
             // Mark as failed
             await ErrorHandler.withErrorHandling(
-                () => UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: -1 } }).exec(),
+                () =>
+                    UserActivity.updateOne(
+                        { _id: trade._id },
+                        { $set: { botExcutedTime: -1 } }
+                    ).exec(),
                 `Marking failed validation trade for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`,
                 'mark validation failure'
             );
@@ -67,29 +72,39 @@ const executeTrade = async (
 
         // Execute the trade
         await ErrorHandler.withErrorHandling(
-            () => postOrder(
-                clobClient,
-                trade.side === 'BUY' ? 'buy' : 'sell',
-                validation.myPosition,
-                validation.userPosition,
-                trade,
-                validation.myBalance!,
-                validation.userBalance!,
-                userAddress
-            ),
+            () =>
+                postOrder(
+                    clobClient,
+                    trade.side === 'BUY' ? 'buy' : 'sell',
+                    validation.myPosition,
+                    validation.userPosition,
+                    trade,
+                    validation.myBalance!,
+                    validation.userBalance!,
+                    userAddress
+                ),
             `Executing ${trade.side} trade for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`,
             'execute trade order'
         );
 
         Logger.separator();
     } catch (error) {
-        ErrorHandler.handle(error, `Trade execution for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`);
+        ErrorHandler.handle(
+            error,
+            `Trade execution for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`
+        );
         // Mark as failed if not already marked
         try {
             const UserActivity = getUserActivityModel(userAddress);
-            await UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: -1 } }).exec();
+            await UserActivity.updateOne(
+                { _id: trade._id },
+                { $set: { botExcutedTime: -1 } }
+            ).exec();
         } catch (markError) {
-            ErrorHandler.handle(markError, `Failed to mark trade as failed for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`);
+            ErrorHandler.handle(
+                markError,
+                `Failed to mark trade as failed for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`
+            );
         }
     }
 };
@@ -123,18 +138,28 @@ const executeAggregatedTrades = async (
                 try {
                     const UserActivity = getUserActivityModel(trade.userAddress);
                     await ErrorHandler.withErrorHandling(
-                        () => UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: 1 } }).exec(),
+                        () =>
+                            UserActivity.updateOne(
+                                { _id: trade._id },
+                                { $set: { botExcutedTime: 1 } }
+                            ).exec(),
                         `Marking aggregated trade as processing for ${trade.userAddress.slice(0, 6)}...${trade.userAddress.slice(-4)}`,
                         'mark aggregated trade processing'
                     );
                 } catch (error) {
-                    ErrorHandler.handle(error, `Failed to mark aggregated trade ${trade._id} as processing`);
+                    ErrorHandler.handle(
+                        error,
+                        `Failed to mark aggregated trade ${trade._id} as processing`
+                    );
                     // Continue with other trades
                 }
             }
 
             // Validate using the first trade as representative
-            const validation: ValidationResult = await validateTrade(agg.trades[0], agg.userAddress);
+            const validation: ValidationResult = await validateTrade(
+                agg.trades[0],
+                agg.userAddress
+            );
 
             if (!validation.isValid) {
                 Logger.error(`Aggregated trade validation failed: ${validation.reason}`);
@@ -142,9 +167,15 @@ const executeAggregatedTrades = async (
                 for (const trade of agg.trades) {
                     try {
                         const UserActivity = getUserActivityModel(trade.userAddress);
-                        await UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: -1 } }).exec();
+                        await UserActivity.updateOne(
+                            { _id: trade._id },
+                            { $set: { botExcutedTime: -1 } }
+                        ).exec();
                     } catch (error) {
-                        ErrorHandler.handle(error, `Failed to mark aggregated trade ${trade._id} as failed`);
+                        ErrorHandler.handle(
+                            error,
+                            `Failed to mark aggregated trade ${trade._id} as failed`
+                        );
                     }
                 }
                 continue;
@@ -162,30 +193,40 @@ const executeAggregatedTrades = async (
 
             // Execute the aggregated trade
             await ErrorHandler.withErrorHandling(
-                () => postOrder(
-                    clobClient,
-                    agg.side === 'BUY' ? 'buy' : 'sell',
-                    validation.myPosition,
-                    validation.userPosition,
-                    syntheticTrade,
-                    validation.myBalance!,
-                    validation.userBalance!,
-                    agg.userAddress
-                ),
+                () =>
+                    postOrder(
+                        clobClient,
+                        agg.side === 'BUY' ? 'buy' : 'sell',
+                        validation.myPosition,
+                        validation.userPosition,
+                        syntheticTrade,
+                        validation.myBalance!,
+                        validation.userBalance!,
+                        agg.userAddress
+                    ),
                 `Executing aggregated ${agg.side} trade for ${agg.userAddress.slice(0, 6)}...${agg.userAddress.slice(-4)}`,
                 'execute aggregated trade order'
             );
 
             Logger.separator();
         } catch (error) {
-            ErrorHandler.handle(error, `Aggregated trade execution for ${agg.userAddress.slice(0, 6)}...${agg.userAddress.slice(-4)}`);
+            ErrorHandler.handle(
+                error,
+                `Aggregated trade execution for ${agg.userAddress.slice(0, 6)}...${agg.userAddress.slice(-4)}`
+            );
             // Mark all trades as failed
             for (const trade of agg.trades) {
                 try {
                     const UserActivity = getUserActivityModel(trade.userAddress);
-                    await UserActivity.updateOne({ _id: trade._id }, { $set: { botExcutedTime: -1 } }).exec();
+                    await UserActivity.updateOne(
+                        { _id: trade._id },
+                        { $set: { botExcutedTime: -1 } }
+                    ).exec();
                 } catch (markError) {
-                    ErrorHandler.handle(markError, `Failed to mark aggregated trade ${trade._id} as failed`);
+                    ErrorHandler.handle(
+                        markError,
+                        `Failed to mark aggregated trade ${trade._id} as failed`
+                    );
                 }
             }
         }

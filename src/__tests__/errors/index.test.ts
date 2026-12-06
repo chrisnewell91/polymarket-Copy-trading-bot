@@ -13,12 +13,7 @@ import {
 describe('Error Classes', () => {
     describe('BaseError', () => {
         it('should create error with correct properties', () => {
-            const error = new BaseError(
-                'Test error message',
-                'TEST_CODE',
-                true,
-                'high'
-            );
+            const error = new BaseError('Test error message', 'TEST_CODE', true, 'high');
 
             expect(error.message).toBe('Test error message');
             expect(error.code).toBe('TEST_CODE');
