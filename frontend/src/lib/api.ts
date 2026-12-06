@@ -2,7 +2,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { DashboardStats, Position, Trade, ActivityEvent, PerformanceData, BotConfig, TimeRange, BotStatus } from './types';
 import {  mockStats, mockPositions, mockTrades, mockActivity, mockPerformance, mockBotConfig } from './mock-data';
 
-// Using mock data for now - replace with actual API calls later
+// Using mock data for now - replace with actual API calls later.
+// Mutations write this copy so a later refetch does not restore the original mock.
+let botConfigState: BotConfig = {
+  ...mockBotConfig,
+  traders: [...mockBotConfig.traders],
+};
 
 export function useDashboardStats() {
   return useQuery({
@@ -63,7 +68,7 @@ export function useBotConfig() {
     queryKey: ['bot', 'config'],
     queryFn: async (): Promise<BotConfig> => {
       await new Promise(resolve => setTimeout(resolve, 300));
-      return mockBotConfig;
+      return botConfigState;
     },
   });
 }
@@ -76,11 +81,8 @@ export function useUpdateBotConfig() {
       return { success: true, config };
     },
     onSuccess: (_data, config) => {
-      // The fetch still returns the static mock. Writing the cache here is what
-      // keeps add/remove trader and saved settings on screen after the mutation.
-      queryClient.setQueryData<BotConfig>(['bot', 'config'], (current) =>
-        current ? { ...current, ...config } : current
-      );
+      botConfigState = { ...botConfigState, ...config };
+      queryClient.setQueryData<BotConfig>(['bot', 'config'], botConfigState);
     },
   });
 }
@@ -93,9 +95,8 @@ export function useToggleBotStatus() {
       return { success: true, status };
     },
     onSuccess: (_data, status) => {
-      queryClient.setQueryData<BotConfig>(['bot', 'config'], (current) =>
-        current ? { ...current, status } : current
-      );
+      botConfigState = { ...botConfigState, status };
+      queryClient.setQueryData<BotConfig>(['bot', 'config'], botConfigState);
     },
   });
 }

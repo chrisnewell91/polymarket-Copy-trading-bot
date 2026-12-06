@@ -92,10 +92,9 @@ async function analyzeWallets() {
             console.log(`   Address from .env:        ${PROXY_WALLET}`);
             console.log(`   proxyWallet in trades:     ${proxyWalletInTrade ?? 'missing'}\n`);
 
-            if (
-                proxyWalletInTrade &&
-                proxyWalletInTrade.toLowerCase() === PROXY_WALLET.toLowerCase()
-            ) {
+            if (!proxyWalletInTrade) {
+                console.log('   ⚠️  Trade did not include a proxy wallet to compare.\n');
+            } else if (proxyWalletInTrade.toLowerCase() === PROXY_WALLET.toLowerCase()) {
                 console.log('   ✅ Addresses match!\n');
             } else {
                 console.log('   ⚠️  ADDRESSES DO NOT MATCH!\n');

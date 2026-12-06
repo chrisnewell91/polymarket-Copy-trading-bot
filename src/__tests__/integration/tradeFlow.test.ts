@@ -202,6 +202,84 @@ describe('Trade Flow Integration Tests', () => {
             }
         });
 
+        it('copies a rejected order marker onto every leg without treating it as a clean fill', async () => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date('2024-01-01T00:00:00.000Z'));
+
+            const trades: TradeWithUser[] = [
+                { ...createActivity({ usdcSize: 40, price: 0.4 }), userAddress: '0xuser' },
+                { ...createActivity({ usdcSize: 70, price: 0.5 }), userAddress: '0xuser' },
+            ];
+            trades.forEach((trade) => addToAggregationBuffer(trade));
+            jest.advanceTimersByTime(70 * 1000);
+
+            (validateTrade as jest.Mock).mockResolvedValue({
+                isValid: true,
+                myBalance: 1000,
+                userBalance: 5000,
+            });
+            (postOrder as jest.Mock).mockResolvedValueOnce({ bot: true, botExcutedTime: 3 });
+
+            const aggregatedTrades = await getReadyAggregatedTrades();
+            await executeAggregatedTrades(mockClobClient, aggregatedTrades);
+
+            for (const trade of trades) {
+                expect(updateOne).toHaveBeenCalledWith(
+                    { _id: trade._id },
+                    { $set: { bot: true, botExcutedTime: 3 } }
+                );
+            }
+            expect(updateOne).not.toHaveBeenCalledWith(
+                { _id: trades[1]._id },
+                { $set: { botExcutedTime: -1 } }
+            );
+        });
+
+        it('does not mark a handled order failed when the completion write fails', async () => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date('2024-01-01T00:00:00.000Z'));
+
+            const trades: TradeWithUser[] = [
+                { ...createActivity({ usdcSize: 40, price: 0.4 }), userAddress: '0xuser' },
+                { ...createActivity({ usdcSize: 70, price: 0.5 }), userAddress: '0xuser' },
+            ];
+            trades.forEach((trade) => addToAggregationBuffer(trade));
+            jest.advanceTimersByTime(70 * 1000);
+
+            (validateTrade as jest.Mock).mockResolvedValue({
+                isValid: true,
+                myBalance: 1000,
+                userBalance: 5000,
+            });
+            (postOrder as jest.Mock).mockResolvedValueOnce({ bot: true });
+
+            const attempts = new Map<string, number>();
+            updateOne.mockImplementation(
+                (filter: { _id: unknown }, update: { $set?: { bot?: boolean } }) => {
+                    const id = String(filter._id);
+                    if (update.$set?.bot === true && id === String(trades[0]._id)) {
+                        const count = (attempts.get(id) ?? 0) + 1;
+                        attempts.set(id, count);
+                        if (count <= 2) {
+                            return {
+                                exec: jest.fn().mockRejectedValue(new Error('db write failed')),
+                            };
+                        }
+                    }
+                    return { exec: jest.fn().mockResolvedValue({}) };
+                }
+            );
+
+            const aggregatedTrades = await getReadyAggregatedTrades();
+            await executeAggregatedTrades(mockClobClient, aggregatedTrades);
+
+            expect(updateOne).not.toHaveBeenCalledWith(
+                { _id: trades[0]._id },
+                { $set: { botExcutedTime: -1 } }
+            );
+            expect(updateOne).toHaveBeenCalledWith({ _id: trades[1]._id }, { $set: { bot: true } });
+        });
+
         it('should mark every aggregated leg failed when postOrder throws', async () => {
             jest.useFakeTimers();
             jest.setSystemTime(new Date('2024-01-01T00:00:00.000Z'));

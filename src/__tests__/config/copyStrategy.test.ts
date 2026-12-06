@@ -2,6 +2,7 @@ import {
     calculateOrderSize,
     getTradeMultiplier,
     validateCopyStrategyConfig,
+    validateLegacyCopyPercentage,
     parseCopyStrategyName,
     getRecommendedConfig,
     parseTieredMultipliers,
@@ -334,6 +335,31 @@ describe('Copy Strategy Configuration', () => {
 
         it('should reject an unknown strategy instead of falling back to PERCENTAGE', () => {
             expect(() => parseCopyStrategyName('ADAPTIV')).toThrow(/Invalid COPY_STRATEGY/);
+        });
+    });
+
+    describe('validateLegacyCopyPercentage', () => {
+        it('accepts a raw percentage at or under 100 after the multiplier is folded in', () => {
+            const errors = validateLegacyCopyPercentage(60, 2, {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: 120,
+                maxOrderSizeUSD: 100,
+                minOrderSizeUSD: 1,
+                tradeMultiplier: 2,
+            });
+
+            expect(errors).toHaveLength(0);
+        });
+
+        it('still rejects a raw percentage above 100', () => {
+            const errors = validateLegacyCopyPercentage(150, 1, {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: 150,
+                maxOrderSizeUSD: 100,
+                minOrderSizeUSD: 1,
+            });
+
+            expect(errors).toContain('copySize for PERCENTAGE strategy should be <= 100');
         });
     });
 

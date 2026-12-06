@@ -839,7 +839,7 @@ function printResultsTable(results: TraderAnalysis[]) {
 
         const rankStr = `${trader.rank}.`.padEnd(4);
         const addressStr = `${trader.address.slice(0, 8)}...${trader.address.slice(-6)}`.padEnd(20);
-        const statusStr = statusColor(`${statusIcon} ${trader.status}`).padEnd(12);
+        const statusStr = statusColor(`${statusIcon} ${trader.status}`.padEnd(12));
 
         // Format numbers with proper spacing
         const roiValue = (trader.roi >= 0 ? '+' : '') + trader.roi.toFixed(2);

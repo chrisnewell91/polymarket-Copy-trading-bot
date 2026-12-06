@@ -10,6 +10,7 @@ import {
     parseCopyStrategyName,
     parseTieredMultipliers,
     validateCopyStrategyConfig,
+    validateLegacyCopyPercentage,
 } from './copyStrategy';
 dotenv.config();
 
@@ -309,7 +310,12 @@ const parseCopyStrategy = (): CopyStrategyConfig => {
             config.tradeMultiplier = tradeMultiplier;
         }
 
-        return assertValidCopyStrategy(config);
+        // Cap the raw percentage. The stored copySize stays copyPercentage * multiplier.
+        const legacyErrors = validateLegacyCopyPercentage(copyPercentage, tradeMultiplier, config);
+        if (legacyErrors.length > 0) {
+            throw new Error(`Invalid copy strategy configuration: ${legacyErrors.join('; ')}`);
+        }
+        return config;
     }
 
     // Parse new copy strategy configuration

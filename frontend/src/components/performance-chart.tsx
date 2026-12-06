@@ -82,7 +82,9 @@ export function PerformanceChart() {
                 className="text-xs"
                 tickFormatter={(value) => formatCurrency(Number(value))}
               />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartTooltip
+                content={<ChartTooltipContent valueFormatter={(value) => formatCurrency(value)} />}
+              />
               <Area
                 dataKey="pnl"
                 type="monotone"

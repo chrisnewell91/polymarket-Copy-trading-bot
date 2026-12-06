@@ -6,12 +6,41 @@
 import { ClobClient } from '@polymarket/clob-client';
 import { UserActivityInterface } from '../interfaces/User';
 import { getUserActivityModel } from '../models/userHistory';
-import postOrder from '../utils/postOrder';
+import postOrder, { PostOrderResult } from '../utils/postOrder';
 import Logger from '../utils/logger';
 import { ErrorHandler } from '../utils/errorHandler';
 
 import { validateTrade, ValidationResult } from './OrderValidator';
-import { AggregatedTrade } from './TradeAggregator';
+import { AggregatedTrade, TradeWithUser } from './TradeAggregator';
+
+const recordAggregatedOutcome = async (
+    trades: TradeWithUser[],
+    outcome: PostOrderResult
+): Promise<void> => {
+    const update: { bot: true; botExcutedTime?: number } = { bot: true };
+    if (outcome.botExcutedTime !== undefined) {
+        update.botExcutedTime = outcome.botExcutedTime;
+    }
+
+    for (const trade of trades) {
+        const write = () => {
+            const UserActivity = getUserActivityModel(trade.userAddress);
+            return UserActivity.updateOne({ _id: trade._id }, { $set: update }).exec();
+        };
+        try {
+            await write();
+        } catch {
+            try {
+                await write();
+            } catch (retryError) {
+                ErrorHandler.handle(
+                    retryError,
+                    `Failed to record aggregated trade ${String(trade._id)} after the order was already handled`
+                );
+            }
+        }
+    }
+};
 
 /**
  * Executes a single trade by validating it, posting the order to Polymarket, and updating the database.
@@ -189,7 +218,7 @@ const executeAggregatedTrades = async (
 
             // Let postOrder failures reach the catch below so every leg is marked failed
             // instead of staying at botExcutedTime 1 forever.
-            await postOrder(
+            const outcome: PostOrderResult = (await postOrder(
                 clobClient,
                 agg.side === 'BUY' ? 'buy' : 'sell',
                 validation.myPosition,
@@ -198,14 +227,12 @@ const executeAggregatedTrades = async (
                 validation.myBalance!,
                 validation.userBalance!,
                 agg.userAddress
-            );
+            )) ?? { bot: true };
 
-            // postOrder only updates the synthetic trade id (the first leg). Mark every
-            // leg complete so the others are not left bot:false with botExcutedTime:1.
-            for (const trade of agg.trades) {
-                const UserActivity = getUserActivityModel(trade.userAddress);
-                await UserActivity.updateOne({ _id: trade._id }, { $set: { bot: true } }).exec();
-            }
+            // Copy the same bookkeeping to every leg. A rejected order includes
+            // botExcutedTime so siblings are not stored as a clean fill. These writes
+            // are not order submission: a persistence failure must not flip the legs to -1.
+            await recordAggregatedOutcome(agg.trades, outcome);
 
             Logger.separator();
         } catch (error) {

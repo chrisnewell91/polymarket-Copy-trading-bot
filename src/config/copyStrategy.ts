@@ -208,9 +208,6 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * Validate copy strategy configuration
- */
-/**
  * Resolve a COPY_STRATEGY env value. Unknown names used to fall through to PERCENTAGE,
  * which silently changed order size.
  */
@@ -228,6 +225,24 @@ export function parseCopyStrategyName(strategyStr: string): CopyStrategy {
                 `Invalid COPY_STRATEGY "${strategyStr}". Expected PERCENTAGE, FIXED, or ADAPTIVE.`
             );
     }
+}
+
+/**
+ * Legacy configs fold TRADE_MULTIPLIER into copySize (so 60% × 2 becomes 120).
+ * The 100% cap applies to the raw COPY_PERCENTAGE, not that product. The returned
+ * config keeps the existing effective copySize so sizing does not change.
+ */
+export function validateLegacyCopyPercentage(
+    rawPercentage: number,
+    tradeMultiplier: number,
+    config: CopyStrategyConfig
+): string[] {
+    return validateCopyStrategyConfig({
+        ...config,
+        strategy: CopyStrategy.PERCENTAGE,
+        copySize: rawPercentage,
+        tradeMultiplier,
+    });
 }
 
 export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[] {

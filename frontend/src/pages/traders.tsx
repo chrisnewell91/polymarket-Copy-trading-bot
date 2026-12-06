@@ -11,6 +11,7 @@ export function Traders() {
   const updateConfig = useUpdateBotConfig();
   const [newAddress, setNewAddress] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   if (isLoading) {
     return (
@@ -54,9 +55,9 @@ export function Traders() {
   async function handleCopy(address: string) {
     try {
       await navigator.clipboard.writeText(address);
-      setFormError(null);
+      setCopyError(null);
     } catch {
-      setFormError('Could not copy that address.');
+      setCopyError('Could not copy that address.');
     }
   }
 
@@ -136,6 +137,7 @@ export function Traders() {
               ))}
             </div>
           )}
+          {copyError && <p className="text-sm text-destructive mt-2">{copyError}</p>}
         </CardContent>
       </Card>
     </div>
