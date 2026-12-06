@@ -4,7 +4,13 @@
  */
 
 import * as dotenv from 'dotenv';
-import { CopyStrategy, CopyStrategyConfig, parseTieredMultipliers } from './copyStrategy';
+import {
+    CopyStrategy,
+    CopyStrategyConfig,
+    parseCopyStrategyName,
+    parseTieredMultipliers,
+    validateCopyStrategyConfig,
+} from './copyStrategy';
 dotenv.config();
 
 /**
@@ -113,6 +119,13 @@ const validateNumericConfig = (): void => {
     if (isNaN(networkRetryLimit) || networkRetryLimit < 1 || networkRetryLimit > 10) {
         throw new Error(
             `Invalid NETWORK_RETRY_LIMIT: ${process.env.NETWORK_RETRY_LIMIT}. Must be between 1 and 10.`
+        );
+    }
+
+    const aggregationWindow = parseInt(process.env.TRADE_AGGREGATION_WINDOW_SECONDS || '300', 10);
+    if (isNaN(aggregationWindow) || aggregationWindow <= 0) {
+        throw new Error(
+            `Invalid TRADE_AGGREGATION_WINDOW_SECONDS: ${process.env.TRADE_AGGREGATION_WINDOW_SECONDS}. Must be a positive integer.`
         );
     }
 };
@@ -296,13 +309,12 @@ const parseCopyStrategy = (): CopyStrategyConfig => {
             config.tradeMultiplier = tradeMultiplier;
         }
 
-        return config;
+        return assertValidCopyStrategy(config);
     }
 
     // Parse new copy strategy configuration
-    const strategyStr = (process.env.COPY_STRATEGY || 'PERCENTAGE').toUpperCase();
-    const strategy =
-        CopyStrategy[strategyStr as keyof typeof CopyStrategy] || CopyStrategy.PERCENTAGE;
+    const strategyStr = process.env.COPY_STRATEGY || 'PERCENTAGE';
+    const strategy = parseCopyStrategyName(strategyStr);
 
     const config: CopyStrategyConfig = {
         strategy,
@@ -347,6 +359,14 @@ const parseCopyStrategy = (): CopyStrategyConfig => {
         }
     }
 
+    return assertValidCopyStrategy(config);
+};
+
+const assertValidCopyStrategy = (config: CopyStrategyConfig): CopyStrategyConfig => {
+    const errors = validateCopyStrategyConfig(config);
+    if (errors.length > 0) {
+        throw new Error(`Invalid copy strategy configuration: ${errors.join('; ')}`);
+    }
     return config;
 };
 

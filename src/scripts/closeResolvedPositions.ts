@@ -2,6 +2,7 @@ import { AssetType, ClobClient, OrderType, Side } from '@polymarket/clob-client'
 import { ENV } from '../config/env';
 import createClobClient from '../services/createClobClient';
 import fetchData from '../utils/fetchData';
+import type { BookLevel } from '../types/external';
 
 const PROXY_WALLET = ENV.PROXY_WALLET;
 const RETRY_LIMIT = ENV.RETRY_LIMIT;
@@ -117,7 +118,7 @@ const sellEntirePosition = async (
             break;
         }
 
-        const bestBid = orderBook.bids.reduce((max: any, bid: any) => {
+        const bestBid = orderBook.bids.reduce((max: BookLevel, bid: BookLevel) => {
             return parseFloat(bid.price) > parseFloat(max.price) ? bid : max;
         }, orderBook.bids[0]);
 

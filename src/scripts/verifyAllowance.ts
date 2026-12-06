@@ -1,5 +1,6 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
+import { errorMessage } from '../utils/unknownError';
 
 const PROXY_WALLET = ENV.PROXY_WALLET;
 const RPC_URL = ENV.RPC_URL;
@@ -69,8 +70,8 @@ async function verifyAllowance() {
             console.log('   npm run dev');
             process.exit(0);
         }
-    } catch (error: any) {
-        console.error('\n❌ Error:', error.message);
+    } catch (error: unknown) {
+        console.error('\n❌ Error:', errorMessage(error));
         process.exit(1);
     }
 }

@@ -136,17 +136,17 @@ async function aggregateResults() {
 
             try {
                 const content = fs.readFileSync(filePath, 'utf8');
-                const data = JSON.parse(content) as ScanResult | AnalysisResult | any;
+                const data = JSON.parse(content) as ScanResult | AnalysisResult;
 
                 // Determine file type and extract data
-                let config: any;
-                let traders: any[] = [];
+                let config: ScanResult['config'] | undefined;
+                let traders: TraderResult[] = [];
 
-                if (data.traders && Array.isArray(data.traders)) {
+                if ('traders' in data && Array.isArray(data.traders)) {
                     // Scan results format
                     config = data.config;
                     traders = data.traders;
-                } else if (data.results && Array.isArray(data.results)) {
+                } else if ('results' in data && Array.isArray(data.results)) {
                     // Analysis results format
                     config = data.config;
                     traders = data.results;
@@ -230,7 +230,7 @@ async function aggregateResults() {
                     strategy.avgROI = 0;
                     strategy.avgWinRate = 0;
                 }
-            } catch (error) {
+            } catch {
                 // Ignore parsing errors
             }
         }

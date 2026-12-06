@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { ENV } from '../config/env';
-import getMyBalance from '../utils/getMyBalance';
+import type { RawActivity } from '../types/external';
 
 // Simple console colors without chalk
 const colors = {
@@ -108,7 +108,7 @@ async function fetchBatch(offset: number, limit: number, sinceTimestamp: number)
         }
     );
 
-    const trades: Trade[] = response.data.map((item: any) => ({
+    const trades: Trade[] = response.data.map((item: RawActivity) => ({
         id: item.id,
         timestamp: item.timestamp,
         market: item.slug || item.market,

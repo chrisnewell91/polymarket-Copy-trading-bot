@@ -47,12 +47,12 @@ describe('getMyBalance', () => {
         // Mock ethers.JsonRpcProvider
         mockProvider = {
             getCode: jest.fn(),
-        } as any;
+        } as unknown as jest.Mocked<ethers.providers.JsonRpcProvider>;
 
         // Mock ethers.Contract
         mockContract = {
             balanceOf: jest.fn(),
-        } as any;
+        } as unknown as jest.Mocked<ethers.Contract>;
 
         // Mock circuit breaker
         mockBreaker = {
@@ -60,8 +60,10 @@ describe('getMyBalance', () => {
         };
 
         (CircuitBreakerRegistry.getBreaker as jest.Mock).mockReturnValue(mockBreaker);
-        mockedEthers.providers.JsonRpcProvider.mockImplementation(() => mockProvider as any);
-        mockedEthers.Contract.mockImplementation(() => mockContract as any);
+        mockedEthers.providers.JsonRpcProvider.mockImplementation(
+            () => mockProvider as unknown as ethers.providers.JsonRpcProvider
+        );
+        mockedEthers.Contract.mockImplementation(() => mockContract as unknown as ethers.Contract);
         mockedEthers.utils.formatUnits.mockReturnValue(expectedBalance.toString());
     });
 

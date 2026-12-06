@@ -61,7 +61,7 @@ const checkBothWallets = async () => {
     console.log('🔍 CHECKING BOTH ADDRESSES\n');
     console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
-    const ADDRESS_1 = '0x4fbBe5599c06e846D2742014c9eB04A8a3d1DE8C'; // From .env
+    const ADDRESS_1 = PROXY_WALLET;
     const ADDRESS_2 = '0xd62531bc536bff72394fc5ef715525575787e809'; // From profile
 
     try {
@@ -101,7 +101,7 @@ const checkBothWallets = async () => {
         try {
             const balance1 = await getMyBalance(ADDRESS_1);
             console.log(`   • USDC Balance: $${balance1.toFixed(2)}`);
-        } catch (e) {
+        } catch {
             console.log('   • USDC Balance: failed to get');
         }
 
@@ -156,7 +156,7 @@ const checkBothWallets = async () => {
         try {
             const balance2 = await getMyBalance(ADDRESS_2);
             console.log(`\n   • USDC Balance: $${balance2.toFixed(2)}`);
-        } catch (e) {
+        } catch {
             console.log('\n   • USDC Balance: failed to get');
         }
 

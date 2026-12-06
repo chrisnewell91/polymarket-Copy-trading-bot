@@ -7,8 +7,6 @@ import {
     DatabaseError,
     ApiError,
     InsufficientFundsError,
-    CircuitBreakerError,
-    ConfigurationError,
 } from '../errors';
 
 /**

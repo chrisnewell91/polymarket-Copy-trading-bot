@@ -2,6 +2,7 @@ import {
     calculateOrderSize,
     getTradeMultiplier,
     validateCopyStrategyConfig,
+    parseCopyStrategyName,
     getRecommendedConfig,
     parseTieredMultipliers,
     CopyStrategy,
@@ -297,6 +298,42 @@ describe('Copy Strategy Configuration', () => {
             expect(errors).toContain(
                 'adaptiveMinPercent cannot be greater than adaptiveMaxPercent'
             );
+        });
+
+        it('should reject non-finite copy size from a bad env value', () => {
+            const config: CopyStrategyConfig = {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: Number.NaN,
+                maxOrderSizeUSD: 100.0,
+                minOrderSizeUSD: 1.0,
+            };
+
+            const errors = validateCopyStrategyConfig(config);
+            expect(errors).toContain('copySize must be positive');
+        });
+
+        it('should reject a non-finite order limit', () => {
+            const config: CopyStrategyConfig = {
+                strategy: CopyStrategy.PERCENTAGE,
+                copySize: 10.0,
+                maxOrderSizeUSD: Number.NaN,
+                minOrderSizeUSD: 1.0,
+            };
+
+            const errors = validateCopyStrategyConfig(config);
+            expect(errors).toContain('maxOrderSizeUSD must be positive');
+        });
+    });
+
+    describe('parseCopyStrategyName', () => {
+        it('should accept known strategy names regardless of case', () => {
+            expect(parseCopyStrategyName('percentage')).toBe(CopyStrategy.PERCENTAGE);
+            expect(parseCopyStrategyName('FIXED')).toBe(CopyStrategy.FIXED);
+            expect(parseCopyStrategyName(' adaptive ')).toBe(CopyStrategy.ADAPTIVE);
+        });
+
+        it('should reject an unknown strategy instead of falling back to PERCENTAGE', () => {
+            expect(() => parseCopyStrategyName('ADAPTIV')).toThrow(/Invalid COPY_STRATEGY/);
         });
     });
 

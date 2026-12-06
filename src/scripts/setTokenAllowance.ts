@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { getContractConfig } from '@polymarket/clob-client';
 import { ENV } from '../config/env';
+import { errorCode, errorMessage } from '../utils/unknownError';
 
 const PROXY_WALLET = ENV.PROXY_WALLET;
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
@@ -82,9 +83,9 @@ async function setTokenAllowance() {
         } else {
             console.log('❌ Transaction failed!');
         }
-    } catch (error: any) {
-        console.error('❌ Error:', error.message);
-        if (error.code === 'INSUFFICIENT_FUNDS') {
+    } catch (error: unknown) {
+        console.error('❌ Error:', errorMessage(error));
+        if (errorCode(error) === 'INSUFFICIENT_FUNDS') {
             console.log('\n⚠️  You need MATIC for gas fees on Polygon!');
         }
     }

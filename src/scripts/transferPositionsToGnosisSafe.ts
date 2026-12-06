@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
 import fetchData from '../utils/fetchData';
+import { errorMessage } from '../utils/unknownError';
 
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
 const RPC_URL = ENV.RPC_URL;
@@ -159,9 +160,9 @@ async function transferPositions() {
                 console.log('\n⏳ Pausing 3 seconds...\n');
                 await new Promise((resolve) => setTimeout(resolve, 3000));
             }
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.log(`\n❌ ERROR during transfer:`);
-            console.log(`   ${error.message}\n`);
+            console.log(`   ${errorMessage(error)}\n`);
             failureCount++;
         }
     }

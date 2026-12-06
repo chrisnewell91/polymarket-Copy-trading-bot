@@ -210,11 +210,32 @@ function lerp(a: number, b: number, t: number): number {
 /**
  * Validate copy strategy configuration
  */
+/**
+ * Resolve a COPY_STRATEGY env value. Unknown names used to fall through to PERCENTAGE,
+ * which silently changed order size.
+ */
+export function parseCopyStrategyName(strategyStr: string): CopyStrategy {
+    const normalized = strategyStr.trim().toUpperCase();
+    switch (normalized) {
+        case CopyStrategy.PERCENTAGE:
+            return CopyStrategy.PERCENTAGE;
+        case CopyStrategy.FIXED:
+            return CopyStrategy.FIXED;
+        case CopyStrategy.ADAPTIVE:
+            return CopyStrategy.ADAPTIVE;
+        default:
+            throw new Error(
+                `Invalid COPY_STRATEGY "${strategyStr}". Expected PERCENTAGE, FIXED, or ADAPTIVE.`
+            );
+    }
+}
+
 export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[] {
     const errors: string[] = [];
 
-    // Validate copySize
-    if (config.copySize <= 0) {
+    // NaN fails every <= 0 comparison, so a bad COPY_SIZE used to pass validation
+    // and then skip or mis-size every buy.
+    if (!Number.isFinite(config.copySize) || config.copySize <= 0) {
         errors.push('copySize must be positive');
     }
 
@@ -223,11 +244,11 @@ export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[]
     }
 
     // Validate limits
-    if (config.maxOrderSizeUSD <= 0) {
+    if (!Number.isFinite(config.maxOrderSizeUSD) || config.maxOrderSizeUSD <= 0) {
         errors.push('maxOrderSizeUSD must be positive');
     }
 
-    if (config.minOrderSizeUSD <= 0) {
+    if (!Number.isFinite(config.minOrderSizeUSD) || config.minOrderSizeUSD <= 0) {
         errors.push('minOrderSizeUSD must be positive');
     }
 
@@ -235,16 +256,35 @@ export function validateCopyStrategyConfig(config: CopyStrategyConfig): string[]
         errors.push('minOrderSizeUSD cannot be greater than maxOrderSizeUSD');
     }
 
+    if (
+        config.tradeMultiplier !== undefined &&
+        (!Number.isFinite(config.tradeMultiplier) || config.tradeMultiplier < 0)
+    ) {
+        errors.push('tradeMultiplier must be a non-negative number');
+    }
+
     // Validate adaptive parameters
     if (config.strategy === CopyStrategy.ADAPTIVE) {
-        if (!config.adaptiveMinPercent || !config.adaptiveMaxPercent) {
+        const minPercent = config.adaptiveMinPercent;
+        const maxPercent = config.adaptiveMaxPercent;
+        if (
+            minPercent === undefined ||
+            maxPercent === undefined ||
+            !Number.isFinite(minPercent) ||
+            !Number.isFinite(maxPercent) ||
+            minPercent <= 0 ||
+            maxPercent <= 0
+        ) {
             errors.push('ADAPTIVE strategy requires adaptiveMinPercent and adaptiveMaxPercent');
+        } else if (minPercent > maxPercent) {
+            errors.push('adaptiveMinPercent cannot be greater than adaptiveMaxPercent');
         }
 
-        if (config.adaptiveMinPercent && config.adaptiveMaxPercent) {
-            if (config.adaptiveMinPercent > config.adaptiveMaxPercent) {
-                errors.push('adaptiveMinPercent cannot be greater than adaptiveMaxPercent');
-            }
+        if (
+            config.adaptiveThreshold !== undefined &&
+            (!Number.isFinite(config.adaptiveThreshold) || config.adaptiveThreshold <= 0)
+        ) {
+            errors.push('adaptiveThreshold must be a positive number');
         }
     }
 

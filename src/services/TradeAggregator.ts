@@ -8,7 +8,6 @@ import { ENV } from '../config/env';
 import { getUserActivityModel } from '../models/userHistory';
 import Logger from '../utils/logger';
 import { ErrorHandler } from '../utils/errorHandler';
-import { DatabaseError } from '../errors';
 
 const TRADE_AGGREGATION_WINDOW_SECONDS = ENV.TRADE_AGGREGATION_WINDOW_SECONDS;
 const TRADE_AGGREGATION_MIN_TOTAL_USD = 1.0; // Polymarket minimum
@@ -60,12 +59,20 @@ const getAggregationKey = (trade: TradeWithUser): string => {
  * @param {TradeWithUser} trade - The trade to add to the buffer, including user address.
  * @returns {void}
  */
-const addToAggregationBuffer = (trade: TradeWithUser): void => {
+const addToAggregationBuffer = (trade: TradeWithUser): boolean => {
     const key = getAggregationKey(trade);
     const existing = tradeAggregationBuffer.get(key);
     const now = Date.now();
 
     if (existing) {
+        // The executor polls pending rows until they are claimed. Without this check
+        // the same activity document is added on every tick and the copied size explodes.
+        if (
+            trade._id != null &&
+            existing.trades.some((buffered) => String(buffered._id) === String(trade._id))
+        ) {
+            return false;
+        }
         // Update existing aggregation
         existing.trades.push(trade);
         existing.totalUsdcSize += trade.usdcSize;
@@ -73,6 +80,7 @@ const addToAggregationBuffer = (trade: TradeWithUser): void => {
         const totalValue = existing.trades.reduce((sum, t) => sum + t.usdcSize * t.price, 0);
         existing.averagePrice = totalValue / existing.totalUsdcSize;
         existing.lastTradeTime = now;
+        return true;
     } else {
         // Create new aggregation
         tradeAggregationBuffer.set(key, {
@@ -88,6 +96,7 @@ const addToAggregationBuffer = (trade: TradeWithUser): void => {
             firstTradeTime: now,
             lastTradeTime: now,
         });
+        return true;
     }
 };
 

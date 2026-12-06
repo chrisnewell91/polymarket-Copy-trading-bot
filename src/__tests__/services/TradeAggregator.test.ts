@@ -88,6 +88,21 @@ describe('TradeAggregator', () => {
             expect(getAggregationBufferSize()).toBe(1);
         });
 
+        it('should not count the same activity twice when the executor polls again', async () => {
+            const trade = createMockTrade({ usdcSize: 2, price: 0.4 });
+
+            expect(addToAggregationBuffer(trade)).toBe(true);
+            expect(addToAggregationBuffer({ ...trade, price: 0.9 })).toBe(false);
+
+            jest.advanceTimersByTime(65 * 1000);
+            const readyTrades = await getReadyAggregatedTrades();
+
+            expect(readyTrades).toHaveLength(1);
+            expect(readyTrades[0].trades).toHaveLength(1);
+            expect(readyTrades[0].totalUsdcSize).toBe(2);
+            expect(readyTrades[0].averagePrice).toBe(0.4);
+        });
+
         it('should aggregate multiple trades with same key', async () => {
             const trade1 = createMockTrade({
                 usdcSize: 100,

@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
 import fetchData from '../utils/fetchData';
+import type { RawActivity, RawPosition } from '../types/external';
 
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
 const PROXY_WALLET = ENV.PROXY_WALLET;
@@ -58,20 +59,20 @@ async function analyzeWallets() {
     console.log('📋 STEP 4: Activity on Polymarket\n');
 
     try {
-        const proxyPositions: any[] = await fetchData(
+        const proxyPositions: RawPosition[] = await fetchData(
             `https://data-api.polymarket.com/positions?user=${PROXY_WALLET}`
         );
         console.log(`   PROXY_WALLET (${PROXY_WALLET.slice(0, 10)}...):`);
         console.log(`   • Positions: ${proxyPositions?.length || 0}\n`);
 
         if (eoaAddress.toLowerCase() !== PROXY_WALLET.toLowerCase()) {
-            const eoaPositions: any[] = await fetchData(
+            const eoaPositions: RawPosition[] = await fetchData(
                 `https://data-api.polymarket.com/positions?user=${eoaAddress}`
             );
             console.log(`   EOA (${eoaAddress.slice(0, 10)}...):`);
             console.log(`   • Positions: ${eoaPositions?.length || 0}\n`);
         }
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Failed to get position data\n');
     }
 
@@ -80,7 +81,7 @@ async function analyzeWallets() {
     console.log('📋 STEP 5: Checking proxyWallet in transactions\n');
 
     try {
-        const activities: any[] = await fetchData(
+        const activities: RawActivity[] = await fetchData(
             `https://data-api.polymarket.com/activity?user=${PROXY_WALLET}&type=TRADE`
         );
 
@@ -89,16 +90,19 @@ async function analyzeWallets() {
             const proxyWalletInTrade = firstTrade.proxyWallet;
 
             console.log(`   Address from .env:        ${PROXY_WALLET}`);
-            console.log(`   proxyWallet in trades:     ${proxyWalletInTrade}\n`);
+            console.log(`   proxyWallet in trades:     ${proxyWalletInTrade ?? 'missing'}\n`);
 
-            if (proxyWalletInTrade.toLowerCase() === PROXY_WALLET.toLowerCase()) {
+            if (
+                proxyWalletInTrade &&
+                proxyWalletInTrade.toLowerCase() === PROXY_WALLET.toLowerCase()
+            ) {
                 console.log('   ✅ Addresses match!\n');
             } else {
                 console.log('   ⚠️  ADDRESSES DO NOT MATCH!\n');
                 console.log('   This may mean Polymarket uses a different proxy.\n');
             }
         }
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Failed to check transactions\n');
     }
 

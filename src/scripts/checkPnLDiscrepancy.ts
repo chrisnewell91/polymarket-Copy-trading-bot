@@ -177,7 +177,7 @@ const checkDiscrepancy = async () => {
         let calculatedRealizedPnl = 0;
         let marketsWithProfit = 0;
 
-        for (const [key, trades] of marketTrades.entries()) {
+        for (const trades of marketTrades.values()) {
             const totalBought = trades.buys.reduce((sum, t) => sum + t.usdcSize, 0);
             const totalSold = trades.sells.reduce((sum, t) => sum + t.usdcSize, 0);
             const pnl = totalSold - totalBought;

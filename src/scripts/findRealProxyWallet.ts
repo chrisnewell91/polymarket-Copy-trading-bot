@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
 import fetchData from '../utils/fetchData';
+import type { ChainTransaction, RawPosition } from '../types/external';
 
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
 const RPC_URL = ENV.RPC_URL;
@@ -24,7 +25,7 @@ async function findRealProxyWallet() {
         const userProfile = await fetchData(`https://data-api.polymarket.com/users/${eoaAddress}`);
 
         console.log('   Profile data:', JSON.stringify(userProfile, null, 2), '\n');
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Failed to get profile via /users\n');
     }
 
@@ -55,7 +56,7 @@ async function findRealProxyWallet() {
                     '0xab45c5a4b0c941a2f231c04c3f49182e1a254052', // Polymarket Proxy Factory
                 ];
 
-                const relevantTxs = data.result.filter((tx: any) =>
+                const relevantTxs = data.result.filter((tx: ChainTransaction) =>
                     gnosisSafeFactories.some(
                         (factory) => tx.to?.toLowerCase() === factory.toLowerCase()
                     )
@@ -86,7 +87,7 @@ async function findRealProxyWallet() {
                                         console.log(`         ✅ This is a smart contract!\n`);
 
                                         // Check if there are positions on this address
-                                        const positions: any[] = await fetchData(
+                                        const positions: RawPosition[] = await fetchData(
                                             `https://data-api.polymarket.com/positions?user=${log.address}`
                                         );
 
@@ -113,7 +114,7 @@ async function findRealProxyWallet() {
                                     }
                                 }
                             }
-                        } catch (e) {
+                        } catch {
                             console.log(`      ⚠️  Failed to get receipt\n`);
                         }
                     }
@@ -121,10 +122,10 @@ async function findRealProxyWallet() {
                     console.log('   ❌ No transactions with Proxy Factory\n');
                 }
             }
-        } catch (e) {
+        } catch {
             console.log('   ⚠️  Polygonscan API unavailable (API key needed)\n');
         }
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Error analyzing transactions\n');
     }
 
@@ -171,7 +172,7 @@ async function findRealProxyWallet() {
             console.log('   Checking recipients for positions...\n');
 
             for (const recipient of Array.from(recipients).slice(0, 5)) {
-                const positions: any[] = await fetchData(
+                const positions: RawPosition[] = await fetchData(
                     `https://data-api.polymarket.com/positions?user=${recipient}`
                 );
 
@@ -181,7 +182,7 @@ async function findRealProxyWallet() {
                 }
             }
         }
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Failed to check USDC transfers\n');
     }
 

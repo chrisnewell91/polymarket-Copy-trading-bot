@@ -9,7 +9,7 @@ import { ENV } from '../config/env';
 import { getUserActivityModel } from '../models/userHistory';
 import Logger from '../utils/logger';
 import { ErrorHandler } from '../utils/errorHandler';
-import { DatabaseError } from '../errors';
+
 import {
     TradeWithUser,
     addToAggregationBuffer,
@@ -124,10 +124,12 @@ const tradeExecutor = async (clobClient: ClobClient) => {
                                 trade.side === 'BUY' &&
                                 trade.usdcSize < TRADE_AGGREGATION_MIN_TOTAL_USD
                             ) {
-                                Logger.info(
-                                    `Adding $${trade.usdcSize.toFixed(2)} ${trade.side} trade to aggregation buffer for ${trade.slug || trade.asset}`
-                                );
-                                addToAggregationBuffer(trade);
+                                const added = addToAggregationBuffer(trade);
+                                if (added) {
+                                    Logger.info(
+                                        `Adding $${trade.usdcSize.toFixed(2)} ${trade.side} trade to aggregation buffer for ${trade.slug || trade.asset}`
+                                    );
+                                }
                             } else {
                                 // Execute large trades immediately (not aggregated)
                                 Logger.clearLine();

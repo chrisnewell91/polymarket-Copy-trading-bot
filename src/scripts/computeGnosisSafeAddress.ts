@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
 import { ENV } from '../config/env';
 import fetchData from '../utils/fetchData';
+import type { RawPosition } from '../types/external';
 
 const PRIVATE_KEY = ENV.PRIVATE_KEY;
 const RPC_URL = ENV.RPC_URL;
@@ -99,7 +100,7 @@ async function computeGnosisSafeAddress() {
                                     console.log(`   Proxy address: ${proxyAddress}\n`);
 
                                     // Check positions
-                                    const positions: any[] = await fetchData(
+                                    const positions: RawPosition[] = await fetchData(
                                         `https://data-api.polymarket.com/positions?user=${proxyAddress}`
                                     );
 
@@ -124,18 +125,18 @@ async function computeGnosisSafeAddress() {
                                     }
                                 }
                             }
-                        } catch (e) {
+                        } catch {
                             // Not Gnosis Safe or error, skip
                         }
                     }
                 }
-            } catch (e) {
+            } catch {
                 console.log(`   ⚠️  Error checking ${factory.name}\n`);
             }
         }
 
         console.log('   ❌ Gnosis Safe Proxy not found via events\n');
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Error searching via blockchain\n');
     }
 
@@ -179,7 +180,7 @@ async function computeGnosisSafeAddress() {
                 }
 
                 // Check positions
-                const positions: any[] = await fetchData(
+                const positions: RawPosition[] = await fetchData(
                     `https://data-api.polymarket.com/positions?user=${suspectAddress}`
                 );
 
@@ -188,11 +189,11 @@ async function computeGnosisSafeAddress() {
                 if (positions && positions.length > 0) {
                     console.log('   🎯 POSITIONS FOUND ON THIS ADDRESS!\n');
                 }
-            } catch (e) {
+            } catch {
                 console.log('   ⚠️  Not Gnosis Safe or access error\n');
             }
         }
-    } catch (error) {
+    } catch {
         console.log('   ⚠️  Error checking address\n');
     }
 

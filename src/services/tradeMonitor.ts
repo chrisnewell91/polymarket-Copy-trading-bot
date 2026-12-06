@@ -4,12 +4,13 @@
  */
 
 import { ENV } from '../config/env';
+import { UserPositionInterface } from '../interfaces/User';
 import { getUserActivityModel, getUserPositionModel } from '../models/userHistory';
 import fetchData from '../utils/fetchData';
+import getMyBalance from '../utils/getMyBalance';
 import Logger from '../utils/logger';
 import { ErrorHandler } from '../utils/errorHandler';
 import { CircuitBreakerRegistry } from '../utils/circuitBreaker';
-import { DatabaseError, NetworkError } from '../errors';
 
 const USER_ADDRESSES = ENV.USER_ADDRESSES;
 const TOO_OLD_TIMESTAMP = ENV.TOO_OLD_TIMESTAMP;
@@ -71,10 +72,11 @@ const init = async () => {
 
     try {
         const myPositionsUrl = `https://data-api.polymarket.com/positions?user=${ENV.PROXY_WALLET}`;
-        const myPositions = await positionsBreaker.execute(() => fetchData(myPositionsUrl));
+        const myPositions = (await positionsBreaker.execute(() =>
+            fetchData(myPositionsUrl)
+        )) as UserPositionInterface[];
 
         // Get current USDC balance
-        const getMyBalance = (await import('../utils/getMyBalance')).default;
         const currentBalance = await balanceBreaker.execute(() => getMyBalance(ENV.PROXY_WALLET));
 
         if (Array.isArray(myPositions) && myPositions.length > 0) {
@@ -82,7 +84,7 @@ const init = async () => {
             let totalValue = 0;
             let initialValue = 0;
             let weightedPnl = 0;
-            myPositions.forEach((pos: any) => {
+            myPositions.forEach((pos) => {
                 const value = pos.currentValue || 0;
                 const initial = pos.initialValue || 0;
                 const pnl = pos.percentPnl || 0;
@@ -94,7 +96,7 @@ const init = async () => {
 
             // Get top 5 positions by profitability (PnL)
             const myTopPositions = myPositions
-                .sort((a: any, b: any) => (b.percentPnl || 0) - (a.percentPnl || 0))
+                .sort((a, b) => (b.percentPnl || 0) - (a.percentPnl || 0))
                 .slice(0, 5);
 
             Logger.clearLine();
@@ -120,7 +122,7 @@ const init = async () => {
 
     // Show current positions count with details for traders you're copying
     const positionCounts: number[] = [];
-    const positionDetails: any[][] = [];
+    const positionDetails: UserPositionInterface[][] = [];
     const profitabilities: number[] = [];
     for (const { address, UserPosition } of userModels) {
         try {
@@ -150,7 +152,7 @@ const init = async () => {
                     .sort((a, b) => (b.percentPnl || 0) - (a.percentPnl || 0))
                     .slice(0, 3)
                     .map((p) => p.toObject());
-                positionDetails.push(topPositions);
+                positionDetails.push(topPositions as unknown as UserPositionInterface[]);
             } else {
                 positionCounts.push(0);
                 positionDetails.push([]);

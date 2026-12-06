@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import type { RawPosition } from '../types/external';
 
 const colors = {
     cyan: (text: string) => `\x1b[36m${text}\x1b[0m`,
@@ -29,19 +30,7 @@ interface SimulationResult {
     unrealizedPnl: number;
     totalPnl: number;
     roi: number;
-    positions: any[];
-}
-
-interface ComparisonRow {
-    name: string;
-    trader: string;
-    roi: number;
-    totalPnl: number;
-    copiedTrades: number;
-    skippedTrades: number;
-    currentCapital: number;
-    openPositions: number;
-    filepath: string;
+    positions: RawPosition[];
 }
 
 function loadSimulationResults(): SimulationResult[] {
@@ -67,7 +56,7 @@ function loadSimulationResults(): SimulationResult[] {
             const content = fs.readFileSync(filepath, 'utf8');
             const data = JSON.parse(content);
             results.push(data);
-        } catch (error) {
+        } catch {
             console.log(colors.gray(`  Skipped ${file} (invalid JSON)`));
         }
     }

@@ -146,6 +146,23 @@ describe('Trade Flow Integration Tests', () => {
                 { $set: { botExcutedTime: -1 } }
             );
         });
+
+        it('should mark the trade failed when postOrder throws', async () => {
+            const mockTrade = createActivity();
+            (validateTrade as jest.Mock).mockResolvedValue({
+                isValid: true,
+                myBalance: 1000,
+                userBalance: 5000,
+            });
+            (postOrder as jest.Mock).mockRejectedValueOnce(new Error('order book unavailable'));
+
+            await executeTrade(mockClobClient, mockTrade, '0xuser');
+
+            expect(updateOne).toHaveBeenCalledWith(
+                { _id: mockTrade._id },
+                { $set: { botExcutedTime: -1 } }
+            );
+        });
     });
 
     describe('Trade Aggregation Flow', () => {
@@ -180,6 +197,42 @@ describe('Trade Flow Integration Tests', () => {
             expect(aggregatedTrades).toHaveLength(1);
             expect(aggregatedTrades[0].totalUsdcSize).toBe(125);
             expect(postOrder).toHaveBeenCalledTimes(1);
+            for (const trade of trades) {
+                expect(updateOne).toHaveBeenCalledWith({ _id: trade._id }, { $set: { bot: true } });
+            }
+        });
+
+        it('should mark every aggregated leg failed when postOrder throws', async () => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date('2024-01-01T00:00:00.000Z'));
+
+            const trades: TradeWithUser[] = [
+                { ...createActivity({ usdcSize: 50, price: 1.0 }), userAddress: '0xuser' },
+                { ...createActivity({ usdcSize: 75, price: 1.1 }), userAddress: '0xuser' },
+            ];
+            trades.forEach((trade) => addToAggregationBuffer(trade));
+            jest.advanceTimersByTime(70 * 1000);
+
+            (validateTrade as jest.Mock).mockResolvedValue({
+                isValid: true,
+                myBalance: 1000,
+                userBalance: 5000,
+            });
+            (postOrder as jest.Mock).mockRejectedValueOnce(new Error('submit failed'));
+
+            const aggregatedTrades = await getReadyAggregatedTrades();
+            await executeAggregatedTrades(mockClobClient, aggregatedTrades);
+
+            for (const trade of trades) {
+                expect(updateOne).toHaveBeenCalledWith(
+                    { _id: trade._id },
+                    { $set: { botExcutedTime: -1 } }
+                );
+            }
+            expect(updateOne).not.toHaveBeenCalledWith(
+                { _id: trades[1]._id },
+                { $set: { bot: true } }
+            );
         });
     });
 

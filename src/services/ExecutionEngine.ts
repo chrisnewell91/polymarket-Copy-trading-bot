@@ -9,7 +9,7 @@ import { getUserActivityModel } from '../models/userHistory';
 import postOrder from '../utils/postOrder';
 import Logger from '../utils/logger';
 import { ErrorHandler } from '../utils/errorHandler';
-import { DatabaseError } from '../errors';
+
 import { validateTrade, ValidationResult } from './OrderValidator';
 import { AggregatedTrade } from './TradeAggregator';
 
@@ -70,21 +70,17 @@ const executeTrade = async (
 
         Logger.balance(validation.myBalance!, validation.userBalance!, userAddress);
 
-        // Execute the trade
-        await ErrorHandler.withErrorHandling(
-            () =>
-                postOrder(
-                    clobClient,
-                    trade.side === 'BUY' ? 'buy' : 'sell',
-                    validation.myPosition,
-                    validation.userPosition,
-                    trade,
-                    validation.myBalance!,
-                    validation.userBalance!,
-                    userAddress
-                ),
-            `Executing ${trade.side} trade for ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`,
-            'execute trade order'
+        // Do not swallow postOrder failures. withErrorHandling returns null on throw,
+        // which left botExcutedTime at 1 and the trade was never retried or marked failed.
+        await postOrder(
+            clobClient,
+            trade.side === 'BUY' ? 'buy' : 'sell',
+            validation.myPosition,
+            validation.userPosition,
+            trade,
+            validation.myBalance!,
+            validation.userBalance!,
+            userAddress
         );
 
         Logger.separator();
@@ -191,22 +187,25 @@ const executeAggregatedTrades = async (
                 side: agg.side as 'BUY' | 'SELL',
             };
 
-            // Execute the aggregated trade
-            await ErrorHandler.withErrorHandling(
-                () =>
-                    postOrder(
-                        clobClient,
-                        agg.side === 'BUY' ? 'buy' : 'sell',
-                        validation.myPosition,
-                        validation.userPosition,
-                        syntheticTrade,
-                        validation.myBalance!,
-                        validation.userBalance!,
-                        agg.userAddress
-                    ),
-                `Executing aggregated ${agg.side} trade for ${agg.userAddress.slice(0, 6)}...${agg.userAddress.slice(-4)}`,
-                'execute aggregated trade order'
+            // Let postOrder failures reach the catch below so every leg is marked failed
+            // instead of staying at botExcutedTime 1 forever.
+            await postOrder(
+                clobClient,
+                agg.side === 'BUY' ? 'buy' : 'sell',
+                validation.myPosition,
+                validation.userPosition,
+                syntheticTrade,
+                validation.myBalance!,
+                validation.userBalance!,
+                agg.userAddress
             );
+
+            // postOrder only updates the synthetic trade id (the first leg). Mark every
+            // leg complete so the others are not left bot:false with botExcutedTime:1.
+            for (const trade of agg.trades) {
+                const UserActivity = getUserActivityModel(trade.userAddress);
+                await UserActivity.updateOne({ _id: trade._id }, { $set: { bot: true } }).exec();
+            }
 
             Logger.separator();
         } catch (error) {

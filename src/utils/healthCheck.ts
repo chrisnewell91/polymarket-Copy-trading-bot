@@ -3,7 +3,6 @@ import { ENV } from '../config/env';
 import getMyBalance from './getMyBalance';
 import fetchData from './fetchData';
 import Logger from './logger';
-import { ErrorHandler } from './errorHandler';
 
 export interface HealthCheckResult {
     healthy: boolean;

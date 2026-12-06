@@ -20,8 +20,18 @@ export default [
         },
         rules: {
             'prettier/prettier': 'warn', // Show Prettier formatting issues as warnings
-            'no-unused-vars': 'warn', // Set no-unused-vars rule to warn
-            '@typescript-eslint/no-unused-vars': 'warn', // Warn on unused vars
+            // The base rule does not understand TypeScript enums, parameter properties,
+            // or type-only usage, and it double-reports every real unused binding.
+            // @typescript-eslint/no-unused-vars is the check that stays on.
+            'no-unused-vars': 'off',
+            '@typescript-eslint/no-unused-vars': [
+                'warn',
+                {
+                    argsIgnorePattern: '^_',
+                    varsIgnorePattern: '^_',
+                    caughtErrorsIgnorePattern: '^_',
+                },
+            ],
             '@typescript-eslint/no-explicit-any': 'warn', // Warn on any usage instead of error
             '@typescript-eslint/no-require-imports': 'warn', // Warn on require imports
             'no-case-declarations': 'off', // Allow lexical declarations in case blocks

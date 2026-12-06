@@ -1,3 +1,4 @@
+import type { RawActivity } from '../types/external';
 /**
  * Script to audit the fixed copy trading algorithm by simulating trades.
  * This script fetches historical trades from traders, simulates the improved copy trading strategy, and generates detailed audit reports.
@@ -6,7 +7,6 @@
 import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ENV } from '../config/env';
 
 // Console colors
 const colors = {
@@ -179,7 +179,7 @@ function parseTraderAddresses(): string[] {
         try {
             const parsed = JSON.parse(envAddresses);
             return parsed.map((addr: string) => addr.toLowerCase().trim());
-        } catch (e) {
+        } catch {
             console.log(colors.yellow('⚠️  Failed to parse JSON array, trying comma-separated...'));
         }
     }
@@ -217,7 +217,7 @@ async function fetchBatch(
             }
         );
 
-        const trades: Trade[] = response.data.map((item: any) => ({
+        const trades: Trade[] = response.data.map((item: RawActivity) => ({
             id: item.id,
             timestamp: item.timestamp,
             market: item.slug || item.market,
@@ -230,7 +230,7 @@ async function fetchBatch(
         }));
 
         return trades.filter((t) => t.timestamp >= sinceTimestamp);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -316,7 +316,7 @@ async function fetchTraderPositions(traderAddress: string): Promise<Position[]> 
             }
         );
         return response.data;
-    } catch (error) {
+    } catch {
         return [];
     }
 }

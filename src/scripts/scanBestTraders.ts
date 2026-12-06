@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ENV } from '../config/env';
+import type { RawActivity } from '../types/external';
 
 // Colors for console output
 const colors = {
@@ -124,66 +124,7 @@ const MAX_TRADES_LIMIT = parseInt(process.env.SIM_MAX_TRADES || '2000');
 const MIN_TRADER_VOLUME = parseFloat(process.env.MIN_TRADER_VOLUME || '500'); // Minimum $500 volume
 const MIN_TRADER_BETS = parseInt(process.env.MIN_TRADER_BETS || '50'); // Minimum 50 bets
 const SCAN_MARKETS_LIMIT = parseInt(process.env.SCAN_MARKETS_LIMIT || '20'); // Scan top 20 markets
-const TOP_TRADERS_COUNT = parseInt(process.env.TOP_TRADERS_COUNT || '20'); // Export top 20 traders
-
-async function fetchActiveMarkets(limit: number = 50): Promise<any[]> {
-    try {
-        console.log(colors.cyan(`📊 Fetching active markets from known traders...`));
-
-        // Use CLOB API or alternative approach - get activity from known seed traders
-        const seedTraders = [
-            '0x7c3db723f1d4d8cb9c550095203b686cb11e5c6b',
-            '0x6bab41a0dc40d6dd4c1a915b8c01969479fd1292',
-            '0xa4b366ad22fc0d06f1e934ff468e8922431a87b8',
-        ];
-
-        const markets = new Map<string, any>();
-
-        // Get markets from recent trades of seed traders
-        for (const trader of seedTraders) {
-            try {
-                const response = await axios.get(
-                    `https://data-api.polymarket.com/activity?user=${trader}&type=TRADE&limit=50`,
-                    {
-                        timeout: 10000,
-                        headers: {
-                            'User-Agent':
-                                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                        },
-                    }
-                );
-
-                for (const trade of response.data) {
-                    if (trade.market || trade.slug) {
-                        const marketId = trade.asset || trade.market;
-                        const marketName = trade.slug || trade.market || 'Unknown';
-
-                        if (!markets.has(marketId)) {
-                            markets.set(marketId, {
-                                conditionId: marketId,
-                                question: marketName,
-                                slug: marketName,
-                                volume: 0,
-                            });
-                        }
-                    }
-                }
-            } catch (e) {
-                // Continue with next trader
-            }
-
-            await new Promise((resolve) => setTimeout(resolve, 200));
-        }
-
-        const marketList = Array.from(markets.values()).slice(0, limit);
-        console.log(colors.green(`✓ Found ${marketList.length} active markets`));
-
-        return marketList;
-    } catch (error) {
-        console.error(colors.red('Error fetching markets:'), error);
-        return [];
-    }
-}
+const TOP_TRADERS_COUNT = parseInt(process.env.TOP_TRADERS_COUNT || '20');
 
 async function fetchRecentTrades(traderAddress: string, limit: number = 100): Promise<Bet[]> {
     try {
@@ -198,7 +139,7 @@ async function fetchRecentTrades(traderAddress: string, limit: number = 100): Pr
         );
 
         return response.data
-            .map((trade: any) => ({
+            .map((trade: RawActivity) => ({
                 id: trade.id || trade.transactionHash,
                 market: trade.slug || trade.market || 'Unknown',
                 outcome: trade.outcome || 'Unknown',
@@ -210,7 +151,7 @@ async function fetchRecentTrades(traderAddress: string, limit: number = 100): Pr
                 side: trade.side || 'BUY',
             }))
             .filter((bet: Bet) => bet.usdcSize > 0);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -342,7 +283,7 @@ async function scanTradersFromBets(): Promise<Map<string, TraderStats>> {
     }
 
     // Calculate average bet sizes
-    for (const [address, stats] of traders.entries()) {
+    for (const stats of traders.values()) {
         stats.avgBetSize = stats.totalVolume / stats.totalBets;
     }
 
@@ -366,7 +307,7 @@ async function fetchTraderActivityBatch(
             }
         );
 
-        const trades: Trade[] = response.data.map((item: any) => ({
+        const trades: Trade[] = response.data.map((item: RawActivity) => ({
             id: item.id,
             timestamp: item.timestamp,
             market: item.slug || item.market,
@@ -379,7 +320,7 @@ async function fetchTraderActivityBatch(
         }));
 
         return trades.filter((t) => t.timestamp >= sinceTimestamp);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -438,7 +379,7 @@ async function fetchTraderActivity(traderAddress: string): Promise<Trade[]> {
         }
 
         return allTrades.sort((a, b) => a.timestamp - b.timestamp);
-    } catch (error) {
+    } catch {
         return [];
     }
 }
@@ -455,7 +396,7 @@ async function fetchTraderPositions(traderAddress: string): Promise<Position[]> 
             }
         );
         return response.data;
-    } catch (error) {
+    } catch {
         return [];
     }
 }
